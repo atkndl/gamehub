@@ -793,27 +793,41 @@ export class SurvivalSession {
     } else if (data.action === 'throw_grenade') {
       if ((p.grenades || 0) > 0) {
         p.grenades -= 1;
-        const fuseTime = Math.max(200, Math.min(3000, Number(data.fuseRemaining) || 3000));
+        const now = Date.now();
+        const startX = p.x;
+        const startY = p.y;
+        const targetX = Math.max(30, Math.min(MAP_SIZE - 30, Number(data.targetX) || (startX + (Number(data.vx) || 0) * 15)));
+        const targetY = Math.max(30, Math.min(MAP_SIZE - 30, Number(data.targetY) || (startY + (Number(data.vy) || 0) * 15)));
+        const dist = Math.hypot(targetX - startX, targetY - startY);
+        // Flight duration scales nicely with distance (between 400ms and 750ms)
+        const flightDuration = Math.min(750, Math.max(400, Math.round(dist * 1.4)));
+        // Total fuse is ~2.8 seconds from throw, giving 2+ seconds on ground with ticking warning!
+        const fuseEndTime = now + 2800;
+
         this.thrownGrenades.push({
           id: Math.random().toString(36).substring(2, 9),
           shooterId: p.id,
-          x: p.x,
-          y: p.y,
-          vx: Math.max(-32, Math.min(32, Number(data.vx) || 0)),
-          vy: Math.max(-32, Math.min(32, Number(data.vy) || 0)),
-          fuseEndTime: Date.now() + fuseTime,
-          radius: 230,
-          damage: 135
+          startX,
+          startY,
+          targetX,
+          targetY,
+          x: startX,
+          y: startY,
+          startTime: now,
+          landTime: now + flightDuration,
+          fuseEndTime,
+          radius: 130, // Balanced, clear blast radius
+          damage: 100 // Center damage 100, smoothly drops with falloff
         });
         if (p.grenades <= 0 && p.activeSlot === 'grenade') {
           p.activeSlot = p.weapons.primary ? 'primary' : 'melee';
         }
       }
     } else if (data.action === 'grenade_cook_explode') {
-      // Grenade cooked for 3 seconds in hand: explodes right on the player!
+      // Grenade cooked for too long: explodes on player
       if ((p.grenades || 0) > 0) {
         p.grenades -= 1;
-        this.explodeGrenadeAt(p.x, p.y, p.id, 230, 135, []);
+        this.explodeGrenadeAt(p.x, p.y, p.id, 130, 100, []);
         if (p.grenades <= 0 && p.activeSlot === 'grenade') {
           p.activeSlot = p.weapons.primary ? 'primary' : 'melee';
         }
@@ -1062,33 +1076,18 @@ export class SurvivalSession {
 
       // Base agile speed (6.8 pixels per tick)
       const moveSpeed = 6.8 * speedMultiplier;
-      p.x += p.movement.x * moveSpeed;
-      p.y += p.movement.y * moveSpeed;
+      const targetMoveX = p.movement.x * moveSpeed;
+      const targetMoveY = p.movement.y * moveSpeed;
 
-      // Keep within map boundaries
+      // Axis-separated movement: First apply X, resolve collisions to allow smooth wall sliding
+      p.x += targetMoveX;
       p.x = Math.max(p.radius, Math.min(MAP_SIZE - p.radius, p.x));
+      this.resolveAllObstacleCollisions(p);
+
+      // Next apply Y, resolve collisions to allow smooth wall sliding
+      p.y += targetMoveY;
       p.y = Math.max(p.radius, Math.min(MAP_SIZE - p.radius, p.y));
-
-      // Resolve Rectangular Obstacles (Walls, Containers, Crates, Buildings)
-      for (const ob of this.obstacles) {
-        if (ob.type === 'crate') {
-          // Crates shrink physically as they take damage!
-          const hpRatio = Math.max(0.15, Math.min(1, (ob.hp / (ob.maxHp || 60))));
-          const scale = 0.55 + 0.45 * hpRatio;
-          const curW = ob.w * scale;
-          const curH = ob.h * scale;
-          const curX = ob.x + (ob.w - curW) / 2;
-          const curY = ob.y + (ob.h - curH) / 2;
-          resolveCircleRectCollision(p, curX, curY, curW, curH);
-        } else {
-          resolveCircleRectCollision(p, ob.x, ob.y, ob.w, ob.h);
-        }
-      }
-
-      // Resolve Circular Obstacles (Trees, Rocks, Barrels)
-      for (const cob of this.circularObstacles) {
-        resolveCircleCircleCollision(p, cob.x, cob.y, cob.radius);
-      }
+      this.resolveAllObstacleCollisions(p);
 
       // Weapon reload completion
       const active = p.weapons[p.activeSlot];
@@ -1344,32 +1343,33 @@ export class SurvivalSession {
       p.inCloud = p.isAlive && this.clouds.some(c => distance(p.x, p.y, c.x, c.y) <= c.radius * 0.95);
     }
 
-    // 3c. Update Thrown Grenades (Flying / Bouncing / Fuse Detonation)
+    // 3c. Update Thrown Grenades (Flying / Ticking / Fuse Detonation)
     for (let i = this.thrownGrenades.length - 1; i >= 0; i--) {
       const g = this.thrownGrenades[i];
-      g.x += g.vx;
-      g.y += g.vy;
-      g.vx *= 0.94; // air & ground friction
-      g.vy *= 0.94;
 
-      // Bounce off map boundaries
-      if (g.x < 25 || g.x > MAP_SIZE - 25) g.vx *= -0.7;
-      if (g.y < 25 || g.y > MAP_SIZE - 25) g.vy *= -0.7;
-      g.x = Math.max(25, Math.min(MAP_SIZE - 25, g.x));
-      g.y = Math.max(25, Math.min(MAP_SIZE - 25, g.y));
-
-      // Bounce off obstacles (containers, walls)
-      for (const ob of this.obstacles) {
-        if (circleRectCollisionFast(g.x, g.y, 8, ob.x, ob.y, ob.w, ob.h)) {
-          g.vx *= -0.6;
-          g.vy *= -0.6;
-          break;
+      if (g.landTime && now < g.landTime) {
+        // Airborne trajectory: smooth lerp from start to target
+        const flightDuration = Math.max(1, g.landTime - g.startTime);
+        const t = Math.min(1, Math.max(0, (now - g.startTime) / flightDuration));
+        g.x = g.startX + (g.targetX - g.startX) * t;
+        g.y = g.startY + (g.targetY - g.startY) * t;
+      } else {
+        // Landed on ground at target spot!
+        g.isLanded = true;
+        if (g.targetX !== undefined) {
+          g.x = g.targetX;
+          g.y = g.targetY;
+        } else {
+          g.x += g.vx || 0;
+          g.y += g.vy || 0;
+          if (g.vx) g.vx *= 0.92;
+          if (g.vy) g.vy *= 0.92;
         }
       }
 
       // Detonation check: when fuse timer hits 0
       if (now >= g.fuseEndTime) {
-        this.explodeGrenadeAt(g.x, g.y, g.shooterId, g.radius || 230, g.damage || 135, events);
+        this.explodeGrenadeAt(g.x, g.y, g.shooterId, g.radius || 130, g.damage || 100, events);
         this.thrownGrenades.splice(i, 1);
       }
     }
@@ -1404,7 +1404,29 @@ export class SurvivalSession {
     };
   }
 
-  explodeGrenadeAt(x, y, shooterId, radius = 230, maxDamage = 135, events = []) {
+  resolveAllObstacleCollisions(p) {
+    // Resolve Rectangular Obstacles (Walls, Containers, Crates, Buildings)
+    for (const ob of this.obstacles) {
+      if (ob.type === 'crate') {
+        const hpRatio = Math.max(0.15, Math.min(1, (ob.hp / (ob.maxHp || 60))));
+        const scale = 0.55 + 0.45 * hpRatio;
+        const curW = ob.w * scale;
+        const curH = ob.h * scale;
+        const curX = ob.x + (ob.w - curW) / 2;
+        const curY = ob.y + (ob.h - curH) / 2;
+        resolveCircleRectCollision(p, curX, curY, curW, curH);
+      } else {
+        resolveCircleRectCollision(p, ob.x, ob.y, ob.w, ob.h);
+      }
+    }
+
+    // Resolve Circular Obstacles (Trees, Rocks, Barrels)
+    for (const cob of this.circularObstacles) {
+      resolveCircleCircleCollision(p, cob.x, cob.y, cob.radius);
+    }
+  }
+
+  explodeGrenadeAt(x, y, shooterId, radius = 130, maxDamage = 100, events = []) {
     events.push({
       type: 'explosion',
       x,
@@ -1421,7 +1443,8 @@ export class SurvivalSession {
       const d = distance(x, y, victim.x, victim.y);
       if (d <= radius) {
         const falloff = 1 - (d / radius);
-        const dmg = Math.round(maxDamage * Math.max(0.18, falloff));
+        // Falloff from 100% at center to 25% at outer edge
+        const dmg = Math.round(maxDamage * (0.25 + 0.75 * falloff));
         this.damagePlayer(victim, dmg, shooter, 'grenade', events);
       }
     }

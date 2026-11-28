@@ -109,10 +109,7 @@ export default function SurvivalCanvas({ state, myPlayerId, keysDownRef, onAim, 
         const curMyPlayer = stateRef.current?.players?.find(p => p.id === myPlayerIdRef.current);
         if (curMyPlayer?.activeSlot === 'grenade') {
           if ((curMyPlayer.grenades || 0) > 0) {
-            isCookingGrenadeRef.current = true;
-            grenadeCookStartTimeRef.current = Date.now();
-
-            // Lock selected world target position on click
+            // Instant, comfortable throw directly to mouse aim point!
             const rect = canvas.getBoundingClientRect();
             const mouseX = e.clientX - rect.left;
             const mouseY = e.clientY - rect.top;
@@ -127,16 +124,20 @@ export default function SurvivalCanvas({ state, myPlayerId, keysDownRef, onAim, 
             const dx = worldTargetX - curPx;
             const dy = worldTargetY - curPy;
             const rawDist = Math.hypot(dx, dy);
-            const MAX_RANGE = 700;
-            const targetDist = Math.min(MAX_RANGE, Math.max(50, rawDist));
+            const MAX_RANGE = 550;
+            const targetDist = Math.min(MAX_RANGE, Math.max(40, rawDist));
             const targetAngle = Math.atan2(dy, dx);
 
-            grenadeLockedTargetRef.current = {
-              x: curPx + Math.cos(targetAngle) * targetDist,
-              y: curPy + Math.sin(targetAngle) * targetDist,
-              dist: targetDist,
-              angle: targetAngle
-            };
+            const finalTargetX = curPx + Math.cos(targetAngle) * targetDist;
+            const finalTargetY = curPy + Math.sin(targetAngle) * targetDist;
+
+            if (onAction) {
+              onAction({
+                action: 'throw_grenade',
+                targetX: finalTargetX,
+                targetY: finalTargetY
+              });
+            }
             return;
           }
         }
@@ -146,32 +147,6 @@ export default function SurvivalCanvas({ state, myPlayerId, keysDownRef, onAim, 
 
     const handleMouseUp = (e) => {
       if (e.button === 0) {
-        if (isCookingGrenadeRef.current) {
-          isCookingGrenadeRef.current = false;
-          const locked = grenadeLockedTargetRef.current;
-          const elapsed = (Date.now() - grenadeCookStartTimeRef.current) / 1000;
-          const fuseRemaining = Math.max(0.15, 3.0 - elapsed);
-
-          if (locked && fuseRemaining > 0) {
-            // Power progress reaches 1.0 (player position) in at most 1.0 second
-            const power = Math.min(1.0, Math.max(0.20, elapsed / 1.0));
-            const finalDist = locked.dist * power;
-
-            // Velocity calculation so grenade glides and lands at finalDist with 0.94 decay
-            const ticks = Math.max(1, Math.round(fuseRemaining * 20));
-            const decaySum = (1 - Math.pow(0.94, ticks)) / 0.06;
-            const speed = Math.min(42, Math.max(6, finalDist / Math.max(1, decaySum)));
-
-            const vx = Math.cos(locked.angle) * speed;
-            const vy = Math.sin(locked.angle) * speed;
-
-            if (onAction) {
-              onAction({ action: 'throw_grenade', vx, vy, fuseRemaining });
-            }
-          }
-          grenadeLockedTargetRef.current = null;
-          return;
-        }
         onStopShoot();
       }
     };
@@ -264,9 +239,9 @@ export default function SurvivalCanvas({ state, myPlayerId, keysDownRef, onAim, 
             localPredictedRef.current.x = myPlayer.x;
             localPredictedRef.current.y = myPlayer.y;
           } else {
-            // Smoothly glide towards authoritative server position without runaway drift or sticking
-            localPredictedRef.current.x += dx * 0.40;
-            localPredictedRef.current.y += dy * 0.40;
+            // Responsive smooth reconciliation towards server position
+            localPredictedRef.current.x += dx * 0.55;
+            localPredictedRef.current.y += dy * 0.55;
           }
         }
 
@@ -696,22 +671,62 @@ export default function SurvivalCanvas({ state, myPlayerId, keysDownRef, onAim, 
         });
       }
 
-      // 7b. Render Thrown Flying Grenades (Airborne / Bouncing with fuse sparks)
+      // 7b. Render Thrown Flying & Landed Ticking Grenades
       if (Array.isArray(curState?.thrownGrenades)) {
         curState.thrownGrenades.forEach(g => {
-          if (g.x < minX || g.x > maxX || g.y < minY || g.y > maxY) return;
+          if (g.x < minX - 100 || g.x > maxX + 100 || g.y < minY - 100 || g.y > maxY + 100) return;
+
+          const now = Date.now();
+          const remainingFuseMs = Math.max(0, (g.fuseEndTime || now + 2000) - now);
+          const remainingSec = (remainingFuseMs / 1000).toFixed(1);
+          const blastRadius = g.radius || 130;
+
+          // Parabolic height arc if still in flight
+          let heightOffset = 0;
+          if (g.landTime && now < g.landTime) {
+            const flightDuration = Math.max(1, g.landTime - g.startTime);
+            const t = Math.min(1, Math.max(0, (now - g.startTime) / flightDuration));
+            heightOffset = Math.sin(t * Math.PI) * 45; // parabolic jump height
+          }
+
+          // If landed on the ground, render a flashing pulsing danger blast radius so everyone clearly sees the danger zone!
+          if (g.isLanded || (g.landTime && now >= g.landTime)) {
+            ctx.save();
+            // Ground warning circle (flashes faster as fuse ticks down)
+            const pulseRate = remainingFuseMs < 800 ? 50 : (remainingFuseMs < 1500 ? 100 : 200);
+            const pulse = (Math.sin(now / pulseRate) + 1) / 2;
+
+            ctx.beginPath();
+            ctx.arc(g.x, g.y, blastRadius, 0, Math.PI * 2);
+            ctx.fillStyle = `rgba(239, 68, 68, ${0.08 + pulse * 0.12})`;
+            ctx.fill();
+            ctx.strokeStyle = `rgba(239, 68, 68, ${0.5 + pulse * 0.4})`;
+            ctx.lineWidth = 2.5;
+            ctx.setLineDash([8, 6]);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            // Danger countdown tag on ground
+            ctx.font = '900 13px "Inter", sans-serif';
+            ctx.fillStyle = '#ef4444';
+            ctx.textAlign = 'center';
+            ctx.fillText(`💣 ${remainingSec}s`, g.x, g.y - blastRadius - 6);
+
+            ctx.restore();
+          }
 
           ctx.save();
-          ctx.translate(g.x, g.y);
-
-          // Subtle shadow on ground
+          // Shadow on ground
           ctx.beginPath();
-          ctx.ellipse(3, 4, 8, 5, 0, 0, Math.PI * 2);
-          ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+          ctx.ellipse(g.x, g.y + 4, 8, 5, 0, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(0, 0, 0, 0.40)';
           ctx.fill();
 
+          // Grenade body elevated by heightOffset
+          ctx.translate(g.x, g.y - heightOffset);
+
           // Spinning rotation
-          const spin = ((Date.now() - (g.createdAt || 0)) / 80) % (Math.PI * 2);
+          const spin = ((now - (g.startTime || 0)) / 90) % (Math.PI * 2);
           ctx.rotate(spin);
 
           const grImg = lootImagesRef.current['grenade'];
@@ -725,17 +740,17 @@ export default function SurvivalCanvas({ state, myPlayerId, keysDownRef, onAim, 
           }
 
           // Blinking red fuse LED & spark
-          const fuseFlash = Math.sin(Date.now() / 60) > 0;
+          const fuseFlash = Math.sin(now / 50) > 0;
           ctx.beginPath();
           ctx.arc(0, -9, 3, 0, Math.PI * 2);
           ctx.fillStyle = fuseFlash ? '#ef4444' : '#f59e0b';
           ctx.fill();
 
-          // Smoke spark trails
-          if (Math.random() < 0.35) {
+          // Smoke spark trails while airborne
+          if (heightOffset > 5 && Math.random() < 0.4) {
             sparksRef.current.push({
               x: g.x + (Math.random() - 0.5) * 6,
-              y: g.y - 8,
+              y: g.y - heightOffset,
               vx: (Math.random() - 0.5) * 1.5,
               vy: -1 - Math.random() * 2,
               size: 2.5,
@@ -760,19 +775,8 @@ export default function SurvivalCanvas({ state, myPlayerId, keysDownRef, onAim, 
           let renderAngle = p.angle || 0;
 
           if (isSelf && localPredictedRef.current.initialized) {
-            const keys = keysDownRef?.current;
-            let mx = 0;
-            let my = 0;
-            if (keys?.w) my -= 1;
-            if (keys?.s) my += 1;
-            if (keys?.a) mx -= 1;
-            if (keys?.d) mx += 1;
-            if (mx !== 0 && my !== 0) {
-              mx *= 0.7071;
-              my *= 0.7071;
-            }
-            renderX = localPredictedRef.current.x + mx * 3.5;
-            renderY = localPredictedRef.current.y + my * 3.5;
+            renderX = localPredictedRef.current.x;
+            renderY = localPredictedRef.current.y;
           } else {
             let interp = interpPlayersRef.current[p.id];
             if (!interp) {
@@ -1027,11 +1031,11 @@ export default function SurvivalCanvas({ state, myPlayerId, keysDownRef, onAim, 
 
           ctx.restore();
 
-          // --- TACTICAL GRENADE: AIM PREVIEW & DISTANCE-STRIP THROW MECHANIC ---
+          // --- TACTICAL GRENADE: CLEAR AIM PREVIEW & THROW MECHANIC ---
           const isGrenadeEquipped = isSelf && p.activeSlot === 'grenade' && (p.grenades || 0) > 0;
 
-          // 1. Hovering Aim Preview (Mouse cursor moving around, deciding where to throw before clicking)
-          if (isGrenadeEquipped && !isCookingGrenadeRef.current) {
+          // Clear Aiming Guide (Mouse cursor moving around, shows exact flight path and 130px blast landing zone)
+          if (isGrenadeEquipped) {
             const mX = grenadeMousePosRef.current.x;
             const mY = grenadeMousePosRef.current.y;
             const aimWorldX = camX + (mX - width / 2) / effectiveZoom;
@@ -1039,190 +1043,64 @@ export default function SurvivalCanvas({ state, myPlayerId, keysDownRef, onAim, 
             const dx = aimWorldX - renderX;
             const dy = aimWorldY - renderY;
             const rawDist = Math.hypot(dx, dy);
-            const MAX_RANGE = 700;
-            const targetDist = Math.min(MAX_RANGE, Math.max(50, rawDist));
+            const MAX_RANGE = 550;
+            const targetDist = Math.min(MAX_RANGE, Math.max(40, rawDist));
             const angle = Math.atan2(dy, dx);
             const previewX = renderX + Math.cos(angle) * targetDist;
             const previewY = renderY + Math.sin(angle) * targetDist;
 
             ctx.save();
 
-            // Dotted aim guide line from player to target preview
+            // Parabolic-feel dashed trajectory curve
             ctx.beginPath();
-            ctx.setLineDash([7, 7]);
+            ctx.setLineDash([8, 6]);
             ctx.moveTo(renderX, renderY);
             ctx.lineTo(previewX, previewY);
-            ctx.strokeStyle = 'rgba(251, 191, 36, 0.75)';
+            ctx.strokeStyle = 'rgba(245, 158, 11, 0.85)';
             ctx.lineWidth = 2.5;
             ctx.stroke();
             ctx.setLineDash([]);
 
-            // Red blast radius preview circle (Radius 230)
+            // Red blast radius perimeter (exact 130 radius match with server)
             ctx.beginPath();
-            ctx.arc(previewX, previewY, 230, 0, Math.PI * 2);
-            ctx.fillStyle = 'rgba(239, 68, 68, 0.10)';
+            ctx.arc(previewX, previewY, 130, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(239, 68, 68, 0.12)';
             ctx.fill();
-            ctx.strokeStyle = 'rgba(239, 68, 68, 0.65)';
+            ctx.strokeStyle = 'rgba(239, 68, 68, 0.75)';
             ctx.lineWidth = 2.5;
             ctx.stroke();
 
-            // Center crosshair marker
+            // Distinct Landing Target Ring & Center Pin
             ctx.beginPath();
-            ctx.arc(previewX, previewY, 8, 0, Math.PI * 2);
+            ctx.arc(previewX, previewY, 12, 0, Math.PI * 2);
+            ctx.strokeStyle = '#f87171';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.arc(previewX, previewY, 5, 0, Math.PI * 2);
             ctx.fillStyle = '#ef4444';
             ctx.fill();
-            ctx.strokeStyle = '#ffffff';
-            ctx.lineWidth = 2;
-            ctx.stroke();
 
-            // Crosshair lines
+            // Crosshair ticks
             ctx.beginPath();
-            ctx.moveTo(previewX - 16, previewY);
-            ctx.lineTo(previewX + 16, previewY);
-            ctx.moveTo(previewX, previewY - 16);
-            ctx.lineTo(previewX, previewY + 16);
-            ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+            ctx.moveTo(previewX - 18, previewY);
+            ctx.lineTo(previewX + 18, previewY);
+            ctx.moveTo(previewX, previewY - 18);
+            ctx.lineTo(previewX, previewY + 18);
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
             ctx.lineWidth = 2;
             ctx.stroke();
 
-            // Aim hint tag
-            ctx.font = 'bold 12px sans-serif';
+            // Instruction Label
+            ctx.font = 'bold 12px "Inter", sans-serif';
             ctx.fillStyle = '#ffffff';
             ctx.textAlign = 'center';
-            ctx.fillText(`🎯 HEDEF SEÇ (${Math.round(targetDist)}m) - [SOL TIK BASILI TUT]`, previewX, previewY - 245);
-
-            ctx.restore();
-          }
-
-          // 2. Cooking & Locked Target Distance Strip (Sol tıka basıldığı an geri sayım başlar, kırmızı daire kilitlenir ve 1 saniyede bize doğru yaklaşan şerit gelir!)
-          if (isGrenadeEquipped && isCookingGrenadeRef.current && grenadeLockedTargetRef.current) {
-            const locked = grenadeLockedTargetRef.current;
-            const targetX = locked.x;
-            const targetY = locked.y;
-            const elapsed = (Date.now() - grenadeCookStartTimeRef.current) / 1000;
-            const fuseSec = Math.max(0, 3.0 - elapsed);
-
-            // Strip travels from locked target circle center back towards player center in max 1.0 second!
-            const stripProgress = Math.min(1.0, elapsed / 1.0); // 0.0 -> 1.0 in 1 second
-            const currentPower = Math.min(1.0, Math.max(0.20, stripProgress));
-
-            ctx.save();
-
-            // A. Fixed Red Blast Circle (Radius 230) permanently anchored at chosen target spot
-            ctx.beginPath();
-            ctx.arc(targetX, targetY, 230, 0, Math.PI * 2);
-            ctx.fillStyle = 'rgba(239, 68, 68, 0.16)';
-            ctx.fill();
-            ctx.strokeStyle = 'rgba(239, 68, 68, 0.90)';
-            ctx.lineWidth = 3;
-            ctx.stroke();
-
-            // Target center bullseye
-            ctx.beginPath();
-            ctx.arc(targetX, targetY, 11, 0, Math.PI * 2);
-            ctx.fillStyle = '#ef4444';
-            ctx.fill();
-            ctx.strokeStyle = '#ffffff';
-            ctx.lineWidth = 2.5;
-            ctx.stroke();
-
-            // Locked target label
-            ctx.font = 'bold 12px sans-serif';
-            ctx.fillStyle = '#fca5a5';
-            ctx.textAlign = 'center';
-            ctx.fillText('📍 SEÇİLEN SABİT HEDEF NOKTASI', targetX, targetY - 245);
-
-            // B. Trajectory base line connecting player and target
-            ctx.beginPath();
-            ctx.moveTo(renderX, renderY);
-            ctx.lineTo(targetX, targetY);
-            ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
-            ctx.lineWidth = 2;
-            ctx.setLineDash([5, 5]);
-            ctx.stroke();
-            ctx.setLineDash([]);
-
-            // C. Smooth Glowing Distance Strip traveling from target circle back towards player center:
-            const stripHeadX = targetX - (targetX - renderX) * stripProgress;
-            const stripHeadY = targetY - (targetY - renderY) * stripProgress;
-
-            // Strip trail from target circle center to the approaching strip head
-            ctx.beginPath();
-            ctx.moveTo(targetX, targetY);
-            ctx.lineTo(stripHeadX, stripHeadY);
-            ctx.strokeStyle = stripProgress >= 1.0 ? '#22c55e' : '#f59e0b';
-            ctx.lineWidth = 6;
-            ctx.lineCap = 'round';
-            ctx.stroke();
-
-            // Bright traveling energy node approaching the player
-            ctx.beginPath();
-            ctx.arc(stripHeadX, stripHeadY, 8 + Math.sin(Date.now() / 80) * 2.5, 0, Math.PI * 2);
-            ctx.fillStyle = stripProgress >= 1.0 ? '#86efac' : '#fef08a';
-            ctx.fill();
-            ctx.strokeStyle = stripProgress >= 1.0 ? '#15803d' : '#b45309';
-            ctx.lineWidth = 3;
-            ctx.stroke();
-
-            // D. Actual landing drop spot if player releases mouse right now:
-            const dropX = renderX + (targetX - renderX) * currentPower;
-            const dropY = renderY + (targetY - renderY) * currentPower;
-
-            ctx.beginPath();
-            ctx.arc(dropX, dropY, 22 + Math.sin(Date.now() / 120) * 3, 0, Math.PI * 2);
-            ctx.strokeStyle = '#38bdf8';
-            ctx.lineWidth = 2.5;
-            ctx.stroke();
-
-            ctx.beginPath();
-            ctx.arc(dropX, dropY, 6, 0, Math.PI * 2);
-            ctx.fillStyle = '#38bdf8';
-            ctx.fill();
-
-            ctx.font = 'bold 11px sans-serif';
-            ctx.fillStyle = '#38bdf8';
-            ctx.textAlign = 'center';
-            ctx.fillText(`💣 İniş: %${Math.round(currentPower * 100)}`, dropX, dropY + 28);
-
-            // E. 3-Second Pin Cooking Countdown Ring & Banner above player
-            const cookProgress = Math.min(1, elapsed / 3.0);
-            ctx.beginPath();
-            ctx.arc(renderX, renderY, p.radius + 15, 0, Math.PI * 2);
-            ctx.strokeStyle = 'rgba(15, 23, 42, 0.85)';
-            ctx.lineWidth = 6;
-            ctx.stroke();
-
-            ctx.beginPath();
-            ctx.arc(
-              renderX,
-              renderY,
-              p.radius + 15,
-              -Math.PI / 2,
-              -Math.PI / 2 + Math.PI * 2 * (1 - cookProgress)
-            );
-            ctx.strokeStyle = fuseSec > 1.2 ? '#f59e0b' : '#ef4444';
-            ctx.lineWidth = 6;
-            ctx.lineCap = 'round';
-            ctx.stroke();
-
-            // Big Bold Fuse Seconds
-            ctx.font = '900 18px "Inter", sans-serif';
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
             ctx.strokeStyle = '#000000';
-            ctx.lineWidth = 4;
-            const fuseText = `${fuseSec.toFixed(1)}s`;
-            ctx.strokeText(fuseText, renderX, renderY - p.radius - 28);
-            ctx.fillStyle = fuseSec > 1.2 ? '#fef08a' : '#ef4444';
-            ctx.fillText(fuseText, renderX, renderY - p.radius - 28);
-
-            // Live status instruction banner
-            ctx.font = 'bold 11px sans-serif';
-            ctx.fillStyle = stripProgress >= 1.0 ? '#22c55e' : '#f59e0b';
-            const statusBanner = stripProgress >= 1.0
-              ? '🔥 TAM MENZİLE ULAŞTI! ATMAK İÇİN BIRAK!'
-              : `⚠️ PİM ÇEKİLDİ! (%${Math.round(stripProgress * 100)} MESAFE AYARLANIYOR)`;
-            ctx.fillText(statusBanner, renderX, renderY - p.radius - 46);
+            ctx.lineWidth = 3;
+            const labelText = `🎯 BOMBA HEDEFİ (${Math.round(targetDist)}px) - [SOL TIK İLE AT]`;
+            ctx.strokeText(labelText, previewX, previewY - 142);
+            ctx.fillText(labelText, previewX, previewY - 142);
 
             ctx.restore();
           }
