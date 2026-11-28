@@ -44,6 +44,7 @@ export default function SurvivalCanvas({ state, myPlayerId, keysDownRef, onAim, 
   const grenadeMousePosRef = useRef({ x: 0, y: 0 });
   const grenadeLockedTargetRef = useRef(null);
   const effectiveZoomRef = useRef(1.65);
+  const smoothZoomRef = useRef(1.65);
 
   // Anti-zoom exploit keyboard & mousewheel protection
   useEffect(() => {
@@ -264,13 +265,22 @@ export default function SurvivalCanvas({ state, myPlayerId, keysDownRef, onAim, 
 
       // Determine camera zoom based on equipped scope
       const scopeKey = myPlayer?.scope || '1x';
-      const zoom = SCOPES[scopeKey]?.zoom || 1.65;
+      const targetScopeZoom = SCOPES[scopeKey]?.zoom || 1.65;
 
       // Anti-zoom exploit normalization: Keep visible map viewport invariant to window size / zoom
       const refDiag = Math.hypot(1366, 768);
       const screenDiag = Math.hypot(width, height);
       const resolutionFactor = screenDiag / refDiag;
-      const effectiveZoom = zoom * Math.max(0.75, resolutionFactor);
+      const targetEffectiveZoom = targetScopeZoom * Math.max(0.75, resolutionFactor);
+
+      // Smooth cinematic zoom transition when equipping/changing scopes (e.g. 1x -> 4x -> 8x)
+      if (!smoothZoomRef.current || Math.abs(smoothZoomRef.current - targetEffectiveZoom) > 5) {
+        smoothZoomRef.current = targetEffectiveZoom;
+      } else {
+        // Smoothly glide towards target zoom (approx 0.08 per frame creates a very smooth, satisfying expansion)
+        smoothZoomRef.current += (targetEffectiveZoom - smoothZoomRef.current) * 0.08;
+      }
+      const effectiveZoom = smoothZoomRef.current;
       effectiveZoomRef.current = effectiveZoom;
 
       // Viewport culling boundaries (only render what is visible + small buffer)
