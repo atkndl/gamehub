@@ -100,21 +100,30 @@ export default function RacingCanvas({ state, myPlayerId }) {
         ? curState.players.find(p => p.id === myPlayerId) || curState.players[0]
         : curState?.players?.[myPlayerId];
 
-      // Camera Glide
-      if (myPlayer) {
-        // Look-ahead camera lead in the direction of velocity
-        const leadX = (myPlayer.vx || 0) * 12;
-        const leadY = (myPlayer.vy || 0) * 12;
-        smoothCamRef.current.x += (myPlayer.x + leadX - smoothCamRef.current.x) * 0.18;
-        smoothCamRef.current.y += (myPlayer.y + leadY - smoothCamRef.current.y) * 0.18;
-      }
+      // Full Track Fitting: Scale track so the entire circuit fits on screen!
+      // All racers can see each other, the full track, pit lane, and positions at all times
+      const activeW = 3200;
+      const activeH = 2300;
+      const trackCenterX = 1925;
+      const trackCenterY = 1375;
+
+      const scaleX = (width - 40) / activeW;
+      const scaleY = (height - 90) / activeH;
+      const fitZoom = Math.max(0.24, Math.min(0.65, Math.min(scaleX, scaleY)));
+
+      // Very subtle, smooth camera bias towards player while keeping whole circuit in view
+      const targetCamX = trackCenterX + (myPlayer ? (myPlayer.x - trackCenterX) * 0.15 : 0);
+      const targetCamY = trackCenterY + (myPlayer ? (myPlayer.y - trackCenterY) * 0.15 : 0);
+
+      smoothCamRef.current.x += (targetCamX - smoothCamRef.current.x) * 0.08;
+      smoothCamRef.current.y += (targetCamY - smoothCamRef.current.y) * 0.08;
 
       const camX = smoothCamRef.current.x;
       const camY = smoothCamRef.current.y;
-      const zoom = 0.95; // Wide track overview
+      const zoom = fitZoom;
 
       // 1. Clear Screen
-      ctx.fillStyle = '#15803d'; // Rich grass green
+      ctx.fillStyle = '#14532d'; // Dark rich grass border
       ctx.fillRect(0, 0, width, height);
 
       ctx.save();
@@ -518,21 +527,31 @@ export default function RacingCanvas({ state, myPlayerId }) {
             ctx.fillRect(-20, -38, 40, 76);
           }
 
-          // Player Name & Rank Badge floating above car
+          // Player Name & Rank Badge floating above car (Scaled for full-track fit)
           ctx.rotate(-(interp.angle + Math.PI / 2)); // Counter-rotate text
-          ctx.font = 'bold 13px sans-serif';
-          ctx.textAlign = 'center';
-
-          // Background pill for nickname
           const isMe = p.id === myPlayerId;
-          ctx.fillStyle = isMe ? 'rgba(30, 41, 59, 0.9)' : 'rgba(15, 23, 42, 0.75)';
-          ctx.fillRect(-50, -56, 100, 20);
-          ctx.strokeStyle = isMe ? '#f59e0b' : 'rgba(255, 255, 255, 0.2)';
-          ctx.lineWidth = 1.5;
-          ctx.strokeRect(-50, -56, 100, 20);
 
+          // Prominent Player Indicator Arrow for Self
+          if (isMe) {
+            ctx.fillStyle = '#fde047';
+            ctx.beginPath();
+            ctx.moveTo(0, -78);
+            ctx.lineTo(-9, -92);
+            ctx.lineTo(9, -92);
+            ctx.closePath();
+            ctx.fill();
+          }
+
+          // Background pill for nickname (Enlarged slightly for crisp overview visibility)
+          ctx.fillStyle = isMe ? 'rgba(15, 23, 42, 0.95)' : 'rgba(15, 23, 42, 0.85)';
+          ctx.fillRect(-65, -74, 130, 26);
+          ctx.strokeStyle = isMe ? '#f59e0b' : 'rgba(255, 255, 255, 0.35)';
+          ctx.lineWidth = isMe ? 2.5 : 1.5;
+          ctx.strokeRect(-65, -74, 130, 26);
+
+          ctx.font = isMe ? '900 16px "Inter", sans-serif' : 'bold 14px "Inter", sans-serif';
           ctx.fillStyle = isMe ? '#fde047' : '#ffffff';
-          ctx.fillText(p.name, 0, -42);
+          ctx.fillText(p.name, 0, -56);
 
           ctx.restore();
         });

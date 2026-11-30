@@ -127,27 +127,30 @@ export const TRACK_CONFIG = {
 
   // Environmental Obstacles & Props
   props: [
-    // Grandstands along the main straight (Proper 2:1 aspect ratio: 220x110)
-    { type: 'tribune', x: 1350, y: 1920, w: 220, h: 110 },
-    { type: 'tribune', x: 1650, y: 1920, w: 220, h: 110 },
-    { type: 'tribune', x: 1950, y: 1920, w: 220, h: 110 },
-    { type: 'tribune', x: 2250, y: 1920, w: 220, h: 110 },
+    // Grandstands along the main straight (Safe distance parallel to track at Y=1880, road is at Y=2150)
+    { type: 'tribune', x: 1350, y: 1880, w: 220, h: 110 },
+    { type: 'tribune', x: 1650, y: 1880, w: 220, h: 110 },
+    { type: 'tribune', x: 1950, y: 1880, w: 220, h: 110 },
+    { type: 'tribune', x: 2250, y: 1880, w: 220, h: 110 },
 
-    // Grandstand at turn 1 and infield
-    { type: 'tribune', x: 3100, y: 1700, w: 220, h: 110 },
-    { type: 'tribune', x: 1650, y: 1300, w: 220, h: 110 },
+    // Grandstands along the back straight (Safe distance parallel to track at Y=380, road is at Y=650)
+    { type: 'tribune', x: 1600, y: 380, w: 220, h: 110 },
+    { type: 'tribune', x: 1900, y: 380, w: 220, h: 110 },
+
+    // Grandstand at turn 1 infield (Safe distance at X=2850, Y=1600, road apex is at X=3350)
+    { type: 'tribune', x: 2820, y: 1550, w: 220, h: 110 },
 
     // Pit Wall separating main straight and pit lane
     { type: 'barrier', x: 1220, y: 2240, w: 1020, h: 18 },
 
-    // Stadium Lights along the fences
-    { type: 'light', x: 1300, y: 1900, radius: 15 },
-    { type: 'light', x: 1600, y: 1900, radius: 15 },
-    { type: 'light', x: 1900, y: 1900, radius: 15 },
-    { type: 'light', x: 2200, y: 1900, radius: 15 },
-    { type: 'light', x: 3300, y: 1900, radius: 15 },
-    { type: 'light', x: 3300, y: 1200, radius: 15 },
-    { type: 'light', x: 1800, y: 480,  radius: 15 },
+    // Stadium Lights along the fences (safely off-track)
+    { type: 'light', x: 1300, y: 1850, radius: 15 },
+    { type: 'light', x: 1600, y: 1850, radius: 15 },
+    { type: 'light', x: 1900, y: 1850, radius: 15 },
+    { type: 'light', x: 2200, y: 1850, radius: 15 },
+    { type: 'light', x: 3520, y: 1800, radius: 15 },
+    { type: 'light', x: 3520, y: 1200, radius: 15 },
+    { type: 'light', x: 1800, y: 340,  radius: 15 },
 
     // Directional curve arrows
     { type: 'arrow', x: 3100, y: 2250, angle: -0.6 },
@@ -334,8 +337,11 @@ export class RacingSession {
         p.damage.body = 100;
       } else if (data.serviceType === 'exit_pit') {
         p.inPit = false;
-        // Boost out of pit bay onto pit lane
-        p.vx = Math.cos(0) * 12;
+        // Set cooldown so car does not re-enter pit immediately while still in the box
+        p.pitExitCooldownUntil = Date.now() + 4000;
+        // Boost out of pit bay along the pit lane towards exit
+        p.angle = 0; // Point east along pit lane
+        p.vx = 14;
         p.vy = 0;
       }
     }
@@ -422,7 +428,8 @@ export class RacingSession {
       p.onSurface = surfaceInfo.surface;
 
       // Handle Pit Bay Auto-Stop & Service Status (ONLY for matching car color!)
-      if (surfaceInfo.surface === 'pit_box' && surfaceInfo.colorKey === p.carColor) {
+      const isCooldown = p.pitExitCooldownUntil && now < p.pitExitCooldownUntil;
+      if (!isCooldown && surfaceInfo.surface === 'pit_box' && surfaceInfo.colorKey === p.carColor) {
         const baySpeed = Math.hypot(p.vx, p.vy);
         // Only slow down and initiate pit service if the player is slowing down / stopping into their bay
         if (baySpeed < 12) {
@@ -431,28 +438,40 @@ export class RacingSession {
           p.vy *= 0.65;
         }
       } else {
-        // Passing through other team's bay or driving on pit lane -> do NOT trap or stop the car!
+        // Passing through other team's bay or driving on pit lane or during cooldown -> do NOT trap car!
         p.inPit = false;
+        // If player has driven completely out of pit box, reset cooldown
+        if (surfaceInfo.surface !== 'pit_box') {
+          p.pitExitCooldownUntil = 0;
+        }
       }
 
-      // Tire wear grip multiplier
+      // Tire wear grip & speed multiplier (down to 55% at 0 tire health)
       const avgTireHealth = (p.tires.fl + p.tires.fr + p.tires.rl + p.tires.rr) / 4;
-      const tireGripFactor = 0.25 + 0.75 * (avgTireHealth / 100);
+      const tireGripFactor = 0.35 + 0.65 * (avgTireHealth / 100);
+      const tireSpeedFactor = 0.60 + 0.40 * (avgTireHealth / 100);
 
-      // Engine integrity multiplier
-      const engineFactor = 0.40 + 0.60 * (p.damage.engine / 100);
+      // Chassis & Engine damage impact on top speed and acceleration
+      // Engine damage reduces power directly (down to 45% when blown)
+      const engineFactor = 0.45 + 0.55 * (p.damage.engine / 100);
+      // Aerodynamic & chassis damage (front wing, rear wing, body) creates drag and lowers max speed
+      const avgDamageHealth = (p.damage.front * 0.4 + p.damage.rear * 0.3 + p.damage.body * 0.3);
+      const aeroSpeedFactor = 0.65 + 0.35 * (avgDamageHealth / 100);
+
+      // Combined vehicle condition speed penalty (so pitting for repair & tires has massive strategic value!)
+      const conditionSpeedMultiplier = Math.min(1.0, Math.max(0.45, tireSpeedFactor * aeroSpeedFactor * engineFactor));
 
       // Surface Grip & Top Speed Modifier
-      let surfaceMaxSpeed = p.carModel.topSpeed;
+      let surfaceMaxSpeed = p.carModel.topSpeed * conditionSpeedMultiplier;
       let surfaceFriction = 0.985;
       let lateralTraction = 0.92 * tireGripFactor;
 
       if (p.onSurface === 'grass') {
-        surfaceMaxSpeed = 135; // Grass speed limit
-        surfaceFriction = 0.94; // Higher roll resistance
+        surfaceMaxSpeed = Math.min(surfaceMaxSpeed, 125 * conditionSpeedMultiplier); // Grass speed limit
+        surfaceFriction = 0.93; // Higher roll resistance
         lateralTraction = 0.55 * tireGripFactor;
       } else if (p.onSurface === 'pit_lane' || p.onSurface === 'pit_box') {
-        surfaceMaxSpeed = 160; // Smooth Pit lane speed limiter (160 km/h)
+        surfaceMaxSpeed = Math.min(surfaceMaxSpeed, 150); // Smooth Pit lane speed limiter
       }
 
       // Handbrake & Drift Mechanics
@@ -479,21 +498,27 @@ export class RacingSession {
       const speedKmh = currentSpeed * 22; // Scale to km/h
       p.speed = Math.round(speedKmh);
 
-      // Steering responsiveness depends on current speed
-      if (currentSpeed > 0.5) {
-        const steerDir = (p.inputs.left ? -1 : 0) + (p.inputs.right ? 1 : 0);
-        const steerSpeedFactor = Math.min(1.0, currentSpeed / 8.0);
-        let turnRate = p.carModel.handling * steerSpeedFactor * dt;
+      // Smooth, natural steering responsiveness that prevents twitchy snapping
+      if (currentSpeed > 0.4) {
+        const rawSteer = (p.inputs.left ? -1 : 0) + (p.inputs.right ? 1 : 0);
+        // Progressive steering smoothing: gradual turn rate based on speed
+        if (p.steerValue === undefined) p.steerValue = 0;
+        p.steerValue += (rawSteer - p.steerValue) * Math.min(1.0, 14 * dt);
 
-        // If drifting, allow faster counter-steering!
+        // Turn rate scaled comfortably (smooth ~2.3 - 2.5 rad/s instead of overly sharp ~3.5)
+        const steerSpeedFactor = Math.min(1.0, currentSpeed / 9.0);
+        let baseHandling = (p.carModel.handling || 3.2) * 0.72;
+        let turnRate = baseHandling * steerSpeedFactor * dt;
+
+        // If drifting with handbrake, allow controlled slide counter-steer
         if (isHandbrake) {
-          turnRate *= 1.35;
+          turnRate *= 1.20;
         }
         if (p.onSurface === 'grass') {
-          turnRate *= 0.65;
+          turnRate *= 0.60;
         }
 
-        p.angle += steerDir * turnRate;
+        p.angle += p.steerValue * turnRate;
       }
 
       // Forward Vector & Lateral Drift Vector
