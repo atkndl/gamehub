@@ -1,9 +1,14 @@
 import { io } from 'socket.io-client';
 
-// Determine socket URL (port 3000 in dev, or same origin in production)
-const SOCKET_URL = window.location.port === '5173'
+// Determine socket URL:
+// 1. Explicit VITE_SOCKET_URL if set in environment
+// 2. Port 5173 (Vite local dev) -> localhost:3000
+// 3. Fallback when hosted on Vercel -> default to production backend or same-origin
+const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || (window.location.port === '5173'
   ? `http://${window.location.hostname}:3000`
-  : '/';
+  : (window.location.hostname.endsWith('vercel.app')
+      ? 'https://gamehub-jn9f.onrender.com'
+      : '/'));
 
 export const socket = io(SOCKET_URL, {
   autoConnect: true,
