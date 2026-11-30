@@ -55,6 +55,33 @@ const CAR_PRESETS = [
   }
 ];
 
+const TRACK_PRESETS = [
+  {
+    id: 'monza',
+    name: 'Hız Tapınağı (Monza)',
+    desc: 'Hızlı virajlar ve uzun düzlükler',
+    badge: 'Hızlı & Klasik',
+    icon: '🏁',
+    color: 'from-amber-500 to-red-500'
+  },
+  {
+    id: 'bosphorus',
+    name: 'Boğaziçi Köprüsü & Kıyı',
+    desc: 'Deniz köprüsü, sahil yolu ve teknik dönüşler',
+    badge: 'Köprülü & Sulak',
+    icon: '🌉',
+    color: 'from-sky-500 to-blue-600'
+  },
+  {
+    id: 'alps',
+    name: 'Alp Dağları & Şikanlar',
+    desc: 'Keskin saç tokası virajlar, şikanlar ve kapışma',
+    badge: 'Teknik & Virajlı',
+    icon: '⛰️',
+    color: 'from-emerald-500 to-teal-700'
+  }
+];
+
 export default function RacingConfigModal({ isOpen, onClose }) {
   const { room, player, updateRacingConfig, selectCarColor, showToast } = useGame();
   const isHost = player?.isHost;
@@ -62,12 +89,14 @@ export default function RacingConfigModal({ isOpen, onClose }) {
   const currentConfig = room?.racingConfig || {
     mode: 'laps',
     laps: 3,
-    timeLimit: 120
+    timeLimit: 120,
+    trackId: 'monza'
   };
 
   const [mode, setMode] = useState(currentConfig.mode || 'laps');
   const [laps, setLaps] = useState(currentConfig.laps || 3);
   const [timeLimit, setTimeLimit] = useState(currentConfig.timeLimit || 120);
+  const [trackId, setTrackId] = useState(currentConfig.trackId || 'monza');
   const [selectedColor, setSelectedColor] = useState(player?.carColor || 'red');
 
   if (!isOpen) return null;
@@ -82,9 +111,10 @@ export default function RacingConfigModal({ isOpen, onClose }) {
       updateRacingConfig({
         mode,
         laps,
-        timeLimit
+        timeLimit,
+        trackId
       });
-      showToast('🏁 Yarış ayarları güncellendi!');
+      showToast('🏁 Yarış ayarları ve pist güncellendi!');
     }
     onClose();
   };
@@ -144,6 +174,55 @@ export default function RacingConfigModal({ isOpen, onClose }) {
                     <span className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-red-500 text-white flex items-center justify-center text-[10px] shadow-xs">
                       ✓
                     </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Track Selection */}
+        <div className="mb-5">
+          <label className="text-xs font-bold text-slate-500 uppercase tracking-wider block mb-2">
+            Pist ve Harita Seçimi:
+          </label>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            {TRACK_PRESETS.map((tr) => {
+              const isSelected = trackId === tr.id;
+              return (
+                <button
+                  key={tr.id}
+                  type="button"
+                  disabled={!isHost}
+                  onClick={() => setTrackId(tr.id)}
+                  className={`p-3 rounded-2xl border-2 text-left transition-all relative flex flex-col justify-between ${
+                    isHost ? 'cursor-pointer hover:border-slate-300' : 'cursor-not-allowed opacity-90'
+                  } ${
+                    isSelected
+                      ? 'border-red-500 bg-red-50/70 shadow-sm ring-2 ring-red-500/20'
+                      : 'border-slate-200 bg-white'
+                  }`}
+                >
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <span className="text-xl">{tr.icon}</span>
+                      <span className={`text-[9px] font-black px-1.5 py-0.5 rounded-full ${
+                        isSelected ? 'bg-red-500 text-white' : 'bg-slate-100 text-slate-600'
+                      }`}>
+                        {tr.badge}
+                      </span>
+                    </div>
+                    <span className="font-heading font-black text-xs text-slate-900 block leading-tight">
+                      {tr.name}
+                    </span>
+                    <span className="text-[10px] text-slate-500 block mt-1 leading-snug">
+                      {tr.desc}
+                    </span>
+                  </div>
+                  {isSelected && (
+                    <div className="mt-2 text-[10px] font-bold text-red-600 flex items-center gap-1">
+                      <Check className="w-3 h-3" /> Seçildi
+                    </div>
                   )}
                 </button>
               );

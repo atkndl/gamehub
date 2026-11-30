@@ -131,14 +131,55 @@ export default function RacingCanvas({ state, myPlayerId }) {
       ctx.scale(zoom, zoom);
       ctx.translate(-camX, -camY);
 
-      const track = TRACK_CONFIG;
+      const track = curState?.track?.waypoints ? curState.track : TRACK_CONFIG;
+      const isBridgeTheme = track.theme === 'bridge' || track.id === 'bosphorus';
+      const isAlpineTheme = track.theme === 'alpine' || track.id === 'alps';
 
-      // 2. Render Grass Background with Subtle Mowed Lawn Stripes
-      ctx.fillStyle = '#166534';
+      // 2. Render Terrain (Grass with theme variations)
+      const baseTerrainColor = isBridgeTheme ? '#047857' : (isAlpineTheme ? '#1e3a1e' : '#166534');
+      const stripeTerrainColor = isBridgeTheme ? '#065f46' : (isAlpineTheme ? '#143014' : '#14532d');
+
+      ctx.fillStyle = baseTerrainColor;
+      ctx.fillRect(0, 0, track.width, track.height);
+
+      ctx.fillStyle = stripeTerrainColor;
       for (let x = 0; x < track.width; x += 120) {
         if ((x / 120) % 2 === 0) {
           ctx.fillRect(x, 0, 120, track.height);
         }
+      }
+
+      // Render Water Channel for Bridge track
+      if (Array.isArray(track.waterZones) && track.waterZones.length > 0) {
+        track.waterZones.forEach(wz => {
+          ctx.save();
+          // Water gradient
+          const waterGrad = ctx.createLinearGradient(wz.x, wz.y, wz.x + wz.w, wz.y + wz.h);
+          waterGrad.addColorStop(0, '#0284c7');
+          waterGrad.addColorStop(0.5, '#0369a1');
+          waterGrad.addColorStop(1, '#075985');
+          ctx.fillStyle = waterGrad;
+          ctx.beginPath();
+          ctx.roundRect(wz.x, wz.y, wz.w, wz.h, 40);
+          ctx.fill();
+
+          // Water waves/ripples
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
+          ctx.lineWidth = 3;
+          for (let wy = wz.y + 40; wy < wz.y + wz.h; wy += 60) {
+            ctx.beginPath();
+            const waveShift = Math.sin((Date.now() / 600) + wy) * 15;
+            ctx.moveTo(wz.x + 20, wy);
+            ctx.quadraticCurveTo(wz.x + wz.w / 2 + waveShift, wy - 10, wz.x + wz.w - 20, wy);
+            ctx.stroke();
+          }
+
+          // Coastal sandy border
+          ctx.strokeStyle = '#fef08a40';
+          ctx.lineWidth = 14;
+          ctx.stroke();
+          ctx.restore();
+        });
       }
 
       // 3. Render Asphalt Road with Striped Red/White Curbs

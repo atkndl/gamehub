@@ -61,140 +61,248 @@ export const RACING_CARS = {
   }
 };
 
-export const TRACK_CONFIG = {
-  width: 3800,
-  height: 2600,
-  roadWidth: 200,
-  pitRoadWidth: 125,
-
-  // Track Centerline Waypoints (Clockwise circuit)
-  waypoints: [
-    { x: 1700, y: 2150 }, // 0: Start / Finish Line
-    { x: 2500, y: 2150 }, // 1: Main Straight end
-    { x: 3000, y: 2050 }, // 2: Turn 1 Entry
-    { x: 3350, y: 1750 }, // 3: Turn 1 Apex
-    { x: 3350, y: 1250 }, // 4: Turn 2
-    { x: 3050, y: 850 },  // 5: Turn 3 Entry
-    { x: 2600, y: 700 },  // 6: Turn 3 Apex
-    { x: 2000, y: 650 },  // 7: Back Straight
-    { x: 1400, y: 650 },  // 8: Back Straight Mid
-    { x: 900, y: 800 },   // 9: Chicane Entry
-    { x: 650, y: 1100 },  // 10: Hairpin Entry
-    { x: 500, y: 1450 },  // 11: Hairpin Apex
-    { x: 550, y: 1800 },  // 12: Turn 8 Entry
-    { x: 800, y: 2100 },  // 13: Final Turn Exit
-    { x: 1200, y: 2150 }  // 14: Main Straight Start
-  ],
-
-  // Checkpoints: Directional gates across the track
-  checkpoints: [
-    { id: 0, x1: 1700, y1: 2040, x2: 1700, y2: 2260, isFinish: true },  // S/F
-    { id: 1, x1: 2500, y1: 2040, x2: 2500, y2: 2260 },
-    { id: 2, x1: 3240, y1: 1700, x2: 3460, y2: 1800 },
-    { id: 3, x1: 3240, y1: 1200, x2: 3460, y2: 1300 },
-    { id: 4, x1: 2600, y1: 590,  x2: 2600, y2: 810 },
-    { id: 5, x1: 1700, y1: 540,  x2: 1700, y2: 760 },
-    { id: 6, x1: 900,  y1: 690,  x2: 900,  y2: 910 },
-    { id: 7, x1: 550,  y1: 1100, x2: 750,  y2: 1100 },
-    { id: 8, x1: 390,  y1: 1450, x2: 610,  y2: 1450 },
-    { id: 9, x1: 800,  y1: 1990, x2: 800,  y2: 2210 }
-  ],
-
-  // Starting Grid Slots (Main Straight, facing East / 0 rad)
-  startGrid: [
-    { x: 1560, y: 2110, angle: 0 },
-    { x: 1460, y: 2190, angle: 0 },
-    { x: 1360, y: 2110, angle: 0 },
-    { x: 1260, y: 2190, angle: 0 }
-  ],
-
-  // Pit Lane Geometry (Parallel to main straight at Y=2340)
-  pitLane: {
-    entry: { x: 1100, y: 2260 },
-    exit: { x: 2350, y: 2260 },
-    laneY: 2340,
-    startX: 1150,
-    endX: 2300,
-    // 5 Team Pit Service Bays (One designated for each car color)
-    bays: [
-      { id: 0, colorKey: 'red',    team: 'Ferrari / Kırmızı Garaj',  x: 1300, y: 2340, color: '#ef4444', tent: 'tent_red_large.png' },
-      { id: 1, colorKey: 'blue',   team: 'Alpine / Mavi Garaj',      x: 1500, y: 2340, color: '#3b82f6', tent: 'tent_blue_large.png' },
-      { id: 2, colorKey: 'green',  team: 'Aston / Yeşil Garaj',      x: 1700, y: 2340, color: '#10b981', tent: 'tent_red_large.png' },
-      { id: 3, colorKey: 'yellow', team: 'Renault / Sarı Garaj',     x: 1900, y: 2340, color: '#f59e0b', tent: 'tent_blue_large.png' },
-      { id: 4, colorKey: 'black',  team: 'Mercedes / Siyah Garaj',   x: 2100, y: 2340, color: '#1e293b', tent: 'tent_blue_large.png' }
+export const TRACKS_CONFIG = {
+  monza: {
+    id: 'monza',
+    name: 'Hız Tapınağı (Monza Pisti)',
+    desc: 'Hızlı virajlar ve uzun düzlükler',
+    theme: 'classic',
+    width: 3800,
+    height: 2600,
+    roadWidth: 200,
+    pitRoadWidth: 125,
+    waypoints: [
+      { x: 1700, y: 2150 }, // 0: Start / Finish Line
+      { x: 2500, y: 2150 }, // 1: Main Straight end
+      { x: 3000, y: 2050 }, // 2: Turn 1 Entry
+      { x: 3350, y: 1750 }, // 3: Turn 1 Apex
+      { x: 3350, y: 1250 }, // 4: Turn 2
+      { x: 3050, y: 850 },  // 5: Turn 3 Entry
+      { x: 2600, y: 700 },  // 6: Turn 3 Apex
+      { x: 2000, y: 650 },  // 7: Back Straight
+      { x: 1400, y: 650 },  // 8: Back Straight Mid
+      { x: 900, y: 800 },   // 9: Chicane Entry
+      { x: 650, y: 1100 },  // 10: Hairpin Entry
+      { x: 500, y: 1450 },  // 11: Hairpin Apex
+      { x: 550, y: 1800 },  // 12: Turn 8 Entry
+      { x: 800, y: 2100 },  // 13: Final Turn Exit
+      { x: 1200, y: 2150 }  // 14: Main Straight Start
+    ],
+    checkpoints: [
+      { id: 0, x1: 1700, y1: 2025, x2: 1700, y2: 2275, isFinish: true },
+      { id: 1, x1: 2988, y1: 1944, x2: 3012, y2: 2156 },
+      { id: 2, x1: 3225, y1: 1250, x2: 3475, y2: 1250 },
+      { id: 3, x1: 2600, y1: 575,  x2: 2600, y2: 825 },
+      { id: 4, x1: 1400, y1: 525,  x2: 1400, y2: 775 },
+      { id: 5, x1: 650,  y1: 975,  x2: 650,  y2: 1225 },
+      { id: 6, x1: 425,  y1: 1450, x2: 675,  y2: 1450 },
+      { id: 7, x1: 1200, y1: 2025, x2: 1200, y2: 2275 }
+    ],
+    startGrid: [
+      { x: 1560, y: 2110, angle: 0 },
+      { x: 1460, y: 2190, angle: 0 },
+      { x: 1360, y: 2110, angle: 0 },
+      { x: 1260, y: 2190, angle: 0 }
+    ],
+    pitLane: {
+      entry: { x: 1100, y: 2260 },
+      exit: { x: 2350, y: 2260 },
+      laneY: 2340,
+      startX: 1150,
+      endX: 2300,
+      bays: [
+        { id: 0, colorKey: 'red',    team: 'Ferrari / Kırmızı Garaj',  x: 1300, y: 2340, color: '#ef4444', tent: 'tent_red_large.png' },
+        { id: 1, colorKey: 'blue',   team: 'Alpine / Mavi Garaj',      x: 1500, y: 2340, color: '#3b82f6', tent: 'tent_blue_large.png' },
+        { id: 2, colorKey: 'green',  team: 'Aston / Yeşil Garaj',      x: 1700, y: 2340, color: '#10b981', tent: 'tent_red_large.png' },
+        { id: 3, colorKey: 'yellow', team: 'Renault / Sarı Garaj',     x: 1900, y: 2340, color: '#f59e0b', tent: 'tent_blue_large.png' },
+        { id: 4, colorKey: 'black',  team: 'Mercedes / Siyah Garaj',   x: 2100, y: 2340, color: '#1e293b', tent: 'tent_blue_large.png' }
+      ]
+    },
+    props: [
+      { type: 'tribune', x: 1350, y: 1880, w: 220, h: 110 },
+      { type: 'tribune', x: 1650, y: 1880, w: 220, h: 110 },
+      { type: 'tribune', x: 1950, y: 1880, w: 220, h: 110 },
+      { type: 'tribune', x: 2250, y: 1880, w: 220, h: 110 },
+      { type: 'tribune', x: 1600, y: 380, w: 220, h: 110 },
+      { type: 'tribune', x: 1900, y: 380, w: 220, h: 110 },
+      { type: 'tribune', x: 2820, y: 1550, w: 220, h: 110 },
+      { type: 'barrier', x: 1220, y: 2240, w: 1020, h: 18 },
+      { type: 'light', x: 1300, y: 1850, radius: 15 },
+      { type: 'light', x: 1600, y: 1850, radius: 15 },
+      { type: 'light', x: 1900, y: 1850, radius: 15 },
+      { type: 'light', x: 2200, y: 1850, radius: 15 },
+      { type: 'light', x: 3520, y: 1800, radius: 15 },
+      { type: 'light', x: 3520, y: 1200, radius: 15 },
+      { type: 'light', x: 1800, y: 340,  radius: 15 },
+      { type: 'tree', x: 1100, y: 1400, radius: 55 },
+      { type: 'tree', x: 1300, y: 1150, radius: 65 },
+      { type: 'tree', x: 1500, y: 1450, radius: 50 },
+      { type: 'tree', x: 1750, y: 1150, radius: 75 },
+      { type: 'tree', x: 2000, y: 1400, radius: 60 },
+      { type: 'tree', x: 2250, y: 1150, radius: 70 },
+      { type: 'tree', x: 2500, y: 1400, radius: 55 },
+      { type: 'tree', x: 2750, y: 1150, radius: 65 }
     ]
   },
-
-  // Environmental Obstacles & Props
-  props: [
-    // Grandstands along the main straight (Safe distance parallel to track at Y=1880, road is at Y=2150)
-    { type: 'tribune', x: 1350, y: 1880, w: 220, h: 110 },
-    { type: 'tribune', x: 1650, y: 1880, w: 220, h: 110 },
-    { type: 'tribune', x: 1950, y: 1880, w: 220, h: 110 },
-    { type: 'tribune', x: 2250, y: 1880, w: 220, h: 110 },
-
-    // Grandstands along the back straight (Safe distance parallel to track at Y=380, road is at Y=650)
-    { type: 'tribune', x: 1600, y: 380, w: 220, h: 110 },
-    { type: 'tribune', x: 1900, y: 380, w: 220, h: 110 },
-
-    // Grandstand at turn 1 infield (Safe distance at X=2850, Y=1600, road apex is at X=3350)
-    { type: 'tribune', x: 2820, y: 1550, w: 220, h: 110 },
-
-    // Pit Wall separating main straight and pit lane
-    { type: 'barrier', x: 1220, y: 2240, w: 1020, h: 18 },
-
-    // Stadium Lights along the fences (safely off-track)
-    { type: 'light', x: 1300, y: 1850, radius: 15 },
-    { type: 'light', x: 1600, y: 1850, radius: 15 },
-    { type: 'light', x: 1900, y: 1850, radius: 15 },
-    { type: 'light', x: 2200, y: 1850, radius: 15 },
-    { type: 'light', x: 3520, y: 1800, radius: 15 },
-    { type: 'light', x: 3520, y: 1200, radius: 15 },
-    { type: 'light', x: 1800, y: 340,  radius: 15 },
-
-    // Directional curve arrows
-    { type: 'arrow', x: 3100, y: 2250, angle: -0.6 },
-    { type: 'arrow', x: 3450, y: 1800, angle: -1.5 },
-    { type: 'arrow', x: 3450, y: 1200, angle: -2.3 },
-    { type: 'arrow', x: 2800, y: 620,  angle: 3.14 },
-
-    // Outer perimeter tire barriers on curves
-    { type: 'tires', x: 3150, y: 2180, radius: 24 },
-    { type: 'tires', x: 3300, y: 2080, radius: 24 },
-    { type: 'tires', x: 3480, y: 1780, radius: 28 },
-    { type: 'tires', x: 3480, y: 1600, radius: 28 },
-    { type: 'tires', x: 3480, y: 1200, radius: 28 },
-    { type: 'tires', x: 2750, y: 550, radius: 28 },
-    { type: 'tires', x: 2550, y: 540, radius: 28 },
-    { type: 'tires', x: 420,  y: 1350, radius: 28 },
-    { type: 'tires', x: 400,  y: 1550, radius: 28 },
-    { type: 'tires', x: 450,  y: 1750, radius: 28 },
-
-    // Trees inside and outside infield (more lush vegetation)
-    { type: 'tree', x: 1100, y: 1400, radius: 55 },
-    { type: 'tree', x: 1300, y: 1150, radius: 65 },
-    { type: 'tree', x: 1500, y: 1450, radius: 50 },
-    { type: 'tree', x: 1750, y: 1150, radius: 75 },
-    { type: 'tree', x: 2000, y: 1400, radius: 60 },
-    { type: 'tree', x: 2250, y: 1150, radius: 70 },
-    { type: 'tree', x: 2500, y: 1400, radius: 55 },
-    { type: 'tree', x: 2750, y: 1150, radius: 65 },
-    { type: 'tree', x: 900,  y: 1650, radius: 50 },
-    { type: 'tree', x: 750,  y: 1450, radius: 60 },
-
-    // Rocks & Barrels
-    { type: 'rock',   x: 1350, y: 1550, radius: 20 },
-    { type: 'rock',   x: 2150, y: 1550, radius: 22 },
-    { type: 'barrel', x: 1180, y: 2280, radius: 14 },
-    { type: 'barrel', x: 2250, y: 2280, radius: 14 },
-
-    // Cones near pit entry & exit
-    { type: 'cone', x: 1120, y: 2260, radius: 10 },
-    { type: 'cone', x: 1140, y: 2280, radius: 10 },
-    { type: 'cone', x: 2260, y: 2280, radius: 10 },
-    { type: 'cone', x: 2280, y: 2260, radius: 10 }
-  ]
+  bosphorus: {
+    id: 'bosphorus',
+    name: 'Boğaziçi Köprüsü & Kıyı',
+    desc: 'Büyük deniz köprüsü, sahil şeridi ve teknik iç virajlar',
+    theme: 'bridge',
+    width: 3800,
+    height: 2600,
+    roadWidth: 200,
+    pitRoadWidth: 125,
+    waypoints: [
+      { x: 1700, y: 2150 }, // 0: S/F
+      { x: 2600, y: 2150 }, // 1: Coast straight
+      { x: 3100, y: 1950 }, // 2: Bridge entry curve
+      { x: 3350, y: 1550 }, // 3: Bridge over water East
+      { x: 3350, y: 1050 }, // 4: Bridge north
+      { x: 2950, y: 650 },  // 5: Turn 3
+      { x: 2350, y: 600 },  // 6: Upper bridge
+      { x: 1950, y: 900 },  // 7: Infield bridge landing
+      { x: 1550, y: 1250 }, // 8: Technical infield loop
+      { x: 1150, y: 1150 }, // 9: Infield chicane
+      { x: 750,  y: 800 },  // 10: Far west hairpin entry
+      { x: 500,  y: 1250 }, // 11: West coastal apex
+      { x: 550,  y: 1750 }, // 12: Turn 8
+      { x: 850,  y: 2100 }, // 13: Final turn
+      { x: 1200, y: 2150 }  // 14: S/F approach
+    ],
+    checkpoints: [
+      { id: 0, x1: 1700, y1: 2025, x2: 1700, y2: 2275, isFinish: true },
+      { id: 1, x1: 2988, y1: 1894, x2: 3212, y2: 2006 },
+      { id: 2, x1: 3275, y1: 1050, x2: 3425, y2: 850 },
+      { id: 3, x1: 2382, y1: 694,  x2: 2218, y2: 506 },
+      { id: 4, x1: 1499, y1: 1414, x2: 1601, y2: 1186 },
+      { id: 5, x1: 769,  y1: 890,  x2: 531,  y2: 810 },
+      { id: 6, x1: 645,  y1: 1669, x2: 455,  y2: 1831 },
+      { id: 7, x1: 1200, y1: 2025, x2: 1200, y2: 2275 }
+    ],
+    startGrid: [
+      { x: 1560, y: 2110, angle: 0 },
+      { x: 1460, y: 2190, angle: 0 },
+      { x: 1360, y: 2110, angle: 0 },
+      { x: 1260, y: 2190, angle: 0 }
+    ],
+    pitLane: {
+      entry: { x: 1100, y: 2260 },
+      exit: { x: 2350, y: 2260 },
+      laneY: 2340,
+      startX: 1150,
+      endX: 2300,
+      bays: [
+        { id: 0, colorKey: 'red',    team: 'Ferrari / Kırmızı Garaj',  x: 1300, y: 2340, color: '#ef4444', tent: 'tent_red_large.png' },
+        { id: 1, colorKey: 'blue',   team: 'Alpine / Mavi Garaj',      x: 1500, y: 2340, color: '#3b82f6', tent: 'tent_blue_large.png' },
+        { id: 2, colorKey: 'green',  team: 'Aston / Yeşil Garaj',      x: 1700, y: 2340, color: '#10b981', tent: 'tent_red_large.png' },
+        { id: 3, colorKey: 'yellow', team: 'Renault / Sarı Garaj',     x: 1900, y: 2340, color: '#f59e0b', tent: 'tent_blue_large.png' },
+        { id: 4, colorKey: 'black',  team: 'Mercedes / Siyah Garaj',   x: 2100, y: 2340, color: '#1e293b', tent: 'tent_blue_large.png' }
+      ]
+    },
+    // Has a water bay and decorative bridge barriers!
+    waterZones: [
+      { x: 2500, y: 950, w: 900, h: 550, name: 'Boğaziçi Denizi' }
+    ],
+    props: [
+      { type: 'tribune', x: 1350, y: 1880, w: 220, h: 110 },
+      { type: 'tribune', x: 1650, y: 1880, w: 220, h: 110 },
+      { type: 'tribune', x: 1950, y: 1880, w: 220, h: 110 },
+      { type: 'tribune', x: 2250, y: 1880, w: 220, h: 110 },
+      { type: 'tribune', x: 2800, y: 380,  w: 220, h: 110 },
+      { type: 'barrier', x: 1220, y: 2240, w: 1020, h: 18 },
+      // Bridge safety railings
+      { type: 'barrier', x: 3230, y: 1050, w: 18, h: 500 },
+      { type: 'barrier', x: 3450, y: 1050, w: 18, h: 500 },
+      { type: 'light', x: 1300, y: 1850, radius: 15 },
+      { type: 'light', x: 1600, y: 1850, radius: 15 },
+      { type: 'light', x: 1900, y: 1850, radius: 15 },
+      { type: 'light', x: 2200, y: 1850, radius: 15 },
+      { type: 'tree', x: 1100, y: 1500, radius: 55 },
+      { type: 'tree', x: 1400, y: 950,  radius: 65 },
+      { type: 'tree', x: 800,  y: 1400, radius: 55 }
+    ]
+  },
+  alps: {
+    id: 'alps',
+    name: 'Alp Dağları & Şikan Arenası',
+    desc: 'Dar keskin saç tokası virajlar, ardışık şikanlar ve yüksek teknik sürüş',
+    theme: 'alpine',
+    width: 3800,
+    height: 2600,
+    roadWidth: 200,
+    pitRoadWidth: 125,
+    waypoints: [
+      { x: 1700, y: 2150 }, // 0: S/F
+      { x: 2500, y: 2150 }, // 1: Main straight
+      { x: 3000, y: 2100 }, // 2: Turn 1
+      { x: 3350, y: 1750 }, // 3: Outer apex
+      { x: 3050, y: 1350 }, // 4: Chicane 1 right
+      { x: 3350, y: 1000 }, // 5: Chicane 1 left
+      { x: 2850, y: 650 },  // 6: Hairpin 1 entry
+      { x: 2250, y: 650 },  // 7: Hairpin 1 apex
+      { x: 1950, y: 950 },  // 8: Double-apex S
+      { x: 1550, y: 700 },  // 9: Chicane 2
+      { x: 1050, y: 700 },  // 10: Back straight
+      { x: 650,  y: 950 },  // 11: Hairpin 2 entry
+      { x: 500,  y: 1350 }, // 12: Hairpin 2 apex
+      { x: 750,  y: 1750 }, // 13: Technical S-turn
+      { x: 1100, y: 2150 }  // 14: Final straight
+    ],
+    checkpoints: [
+      { id: 0, x1: 1700, y1: 2025, x2: 1700, y2: 2275, isFinish: true },
+      { id: 1, x1: 3012, y1: 1994, x2: 2988, y2: 2206 },
+      { id: 2, x1: 3225, y1: 1350, x2: 3475, y2: 1350 },
+      { id: 3, x1: 2850, y1: 525,  x2: 2850, y2: 775 },
+      { id: 4, x1: 2012, y1: 894,  x2: 1888, y2: 1006 },
+      { id: 5, x1: 1050, y1: 575,  x2: 1050, y2: 825 },
+      { id: 6, x1: 425,  y1: 1350, x2: 675,  y2: 1350 },
+      { id: 7, x1: 1100, y1: 2025, x2: 1100, y2: 2275 }
+    ],
+    startGrid: [
+      { x: 1560, y: 2110, angle: 0 },
+      { x: 1460, y: 2190, angle: 0 },
+      { x: 1360, y: 2110, angle: 0 },
+      { x: 1260, y: 2190, angle: 0 }
+    ],
+    pitLane: {
+      entry: { x: 1100, y: 2260 },
+      exit: { x: 2350, y: 2260 },
+      laneY: 2340,
+      startX: 1150,
+      endX: 2300,
+      bays: [
+        { id: 0, colorKey: 'red',    team: 'Ferrari / Kırmızı Garaj',  x: 1300, y: 2340, color: '#ef4444', tent: 'tent_red_large.png' },
+        { id: 1, colorKey: 'blue',   team: 'Alpine / Mavi Garaj',      x: 1500, y: 2340, color: '#3b82f6', tent: 'tent_blue_large.png' },
+        { id: 2, colorKey: 'green',  team: 'Aston / Yeşil Garaj',      x: 1700, y: 2340, color: '#10b981', tent: 'tent_red_large.png' },
+        { id: 3, colorKey: 'yellow', team: 'Renault / Sarı Garaj',     x: 1900, y: 2340, color: '#f59e0b', tent: 'tent_blue_large.png' },
+        { id: 4, colorKey: 'black',  team: 'Mercedes / Siyah Garaj',   x: 2100, y: 2340, color: '#1e293b', tent: 'tent_blue_large.png' }
+      ]
+    },
+    props: [
+      { type: 'tribune', x: 1350, y: 1880, w: 220, h: 110 },
+      { type: 'tribune', x: 1650, y: 1880, w: 220, h: 110 },
+      { type: 'tribune', x: 1950, y: 1880, w: 220, h: 110 },
+      { type: 'tribune', x: 2250, y: 1880, w: 220, h: 110 },
+      { type: 'tribune', x: 2100, y: 380,  w: 220, h: 110 },
+      { type: 'barrier', x: 1220, y: 2240, w: 1020, h: 18 },
+      { type: 'light', x: 1300, y: 1850, radius: 15 },
+      { type: 'light', x: 1600, y: 1850, radius: 15 },
+      { type: 'light', x: 1900, y: 1850, radius: 15 },
+      { type: 'light', x: 2200, y: 1850, radius: 15 },
+      // Mountain rocks & pine trees
+      { type: 'rock', x: 1300, y: 1150, radius: 28 },
+      { type: 'rock', x: 1800, y: 1450, radius: 32 },
+      { type: 'rock', x: 2500, y: 1150, radius: 26 },
+      { type: 'tree', x: 1000, y: 1500, radius: 60 },
+      { type: 'tree', x: 1450, y: 950,  radius: 70 },
+      { type: 'tree', x: 2200, y: 1350, radius: 65 },
+      { type: 'tree', x: 2750, y: 1000, radius: 55 }
+    ]
+  }
 };
+
+export const TRACK_CONFIG = TRACKS_CONFIG.monza;
 
 // Distance from point to line segment
 function distToSegmentSquared(p, v, w) {
@@ -220,14 +328,17 @@ function lineIntersects(p1, p2, p3, p4) {
 export class RacingSession {
   constructor(roomCode, players = [], config = {}) {
     this.roomCode = roomCode;
+    const selectedTrackId = config.trackId || 'monza';
+    this.track = TRACKS_CONFIG[selectedTrackId] || TRACKS_CONFIG.monza;
+
     this.config = {
       mode: config.mode || 'laps', // 'laps' or 'time'
       laps: config.laps || 3,      // 3, 5, 10
       timeLimit: config.timeLimit || 120, // seconds for time mode
+      trackId: this.track.id,
       ...config
     };
 
-    this.track = TRACK_CONFIG;
     this.players = {};
     this.isGameOver = false;
     this.winner = null;
@@ -446,20 +557,25 @@ export class RacingSession {
         }
       }
 
-      // Tire wear grip & speed multiplier (down to 55% at 0 tire health)
+      // 1. Tire health factor: 0% tire drops speed to 25% and drastically reduces traction!
       const avgTireHealth = (p.tires.fl + p.tires.fr + p.tires.rl + p.tires.rr) / 4;
-      const tireGripFactor = 0.35 + 0.65 * (avgTireHealth / 100);
-      const tireSpeedFactor = 0.60 + 0.40 * (avgTireHealth / 100);
+      const tireHealthRatio = Math.max(0, Math.min(1, avgTireHealth / 100));
+      // Tire speed scaling: 100% health -> 1.0; 0% health -> 0.28 (drastic crawl!)
+      const tireSpeedFactor = 0.28 + 0.72 * Math.pow(tireHealthRatio, 1.2);
+      // Low tire grip makes car slip and lose forward thrust
+      const tireGripFactor = 0.20 + 0.80 * tireHealthRatio;
 
-      // Chassis & Engine damage impact on top speed and acceleration
-      // Engine damage reduces power directly (down to 45% when blown)
-      const engineFactor = 0.45 + 0.55 * (p.damage.engine / 100);
-      // Aerodynamic & chassis damage (front wing, rear wing, body) creates drag and lowers max speed
-      const avgDamageHealth = (p.damage.front * 0.4 + p.damage.rear * 0.3 + p.damage.body * 0.3);
-      const aeroSpeedFactor = 0.65 + 0.35 * (avgDamageHealth / 100);
+      // 2. Engine and chassis damage scaling:
+      // Engine damage directly caps top speed and acceleration (0% engine -> 0.35)
+      const engineHealthRatio = Math.max(0, Math.min(1, (p.damage.engine ?? 100) / 100));
+      const engineFactor = 0.35 + 0.65 * engineHealthRatio;
 
-      // Combined vehicle condition speed penalty (so pitting for repair & tires has massive strategic value!)
-      const conditionSpeedMultiplier = Math.min(1.0, Math.max(0.45, tireSpeedFactor * aeroSpeedFactor * engineFactor));
+      // Aerodynamic / body damage creates immense drag and limits top end (0% aero -> 0.50)
+      const avgAeroHealth = ((p.damage.front ?? 100) * 0.4 + (p.damage.rear ?? 100) * 0.3 + (p.damage.body ?? 100) * 0.3) / 100;
+      const aeroSpeedFactor = 0.50 + 0.50 * Math.max(0, Math.min(1, avgAeroHealth));
+
+      // Combined speed multiplier: If tires blown or engine damaged, top speed drops from ~380 km/h to < 100 km/h!
+      const conditionSpeedMultiplier = Math.min(1.0, Math.max(0.20, tireSpeedFactor * aeroSpeedFactor * engineFactor));
 
       // Surface Grip & Top Speed Modifier
       let surfaceMaxSpeed = p.carModel.topSpeed * conditionSpeedMultiplier;
@@ -467,11 +583,11 @@ export class RacingSession {
       let lateralTraction = 0.92 * tireGripFactor;
 
       if (p.onSurface === 'grass') {
-        surfaceMaxSpeed = Math.min(surfaceMaxSpeed, 125 * conditionSpeedMultiplier); // Grass speed limit
-        surfaceFriction = 0.93; // Higher roll resistance
-        lateralTraction = 0.55 * tireGripFactor;
+        surfaceMaxSpeed = Math.min(surfaceMaxSpeed, 110 * conditionSpeedMultiplier); // Grass speed limit
+        surfaceFriction = 0.92; // Higher roll resistance
+        lateralTraction = 0.45 * tireGripFactor;
       } else if (p.onSurface === 'pit_lane' || p.onSurface === 'pit_box') {
-        surfaceMaxSpeed = Math.min(surfaceMaxSpeed, 150); // Smooth Pit lane speed limiter
+        surfaceMaxSpeed = Math.min(surfaceMaxSpeed, 140); // Pit lane speed limiter
       }
 
       // Handbrake & Drift Mechanics
@@ -493,34 +609,6 @@ export class RacingSession {
         p.nitro = Math.max(0, p.nitro - 18 * dt);
       }
 
-      // Steering
-      const currentSpeed = Math.hypot(p.vx, p.vy);
-      const speedKmh = currentSpeed * 22; // Scale to km/h
-      p.speed = Math.round(speedKmh);
-
-      // Smooth, natural steering responsiveness that prevents twitchy snapping
-      if (currentSpeed > 0.4) {
-        const rawSteer = (p.inputs.left ? -1 : 0) + (p.inputs.right ? 1 : 0);
-        // Progressive steering smoothing: gradual turn rate based on speed
-        if (p.steerValue === undefined) p.steerValue = 0;
-        p.steerValue += (rawSteer - p.steerValue) * Math.min(1.0, 14 * dt);
-
-        // Turn rate scaled comfortably (smooth ~2.3 - 2.5 rad/s instead of overly sharp ~3.5)
-        const steerSpeedFactor = Math.min(1.0, currentSpeed / 9.0);
-        let baseHandling = (p.carModel.handling || 3.2) * 0.72;
-        let turnRate = baseHandling * steerSpeedFactor * dt;
-
-        // If drifting with handbrake, allow controlled slide counter-steer
-        if (isHandbrake) {
-          turnRate *= 1.20;
-        }
-        if (p.onSurface === 'grass') {
-          turnRate *= 0.60;
-        }
-
-        p.angle += p.steerValue * turnRate;
-      }
-
       // Forward Vector & Lateral Drift Vector
       const fwdX = Math.cos(p.angle);
       const fwdY = Math.sin(p.angle);
@@ -530,6 +618,41 @@ export class RacingSession {
       // Decompose current velocity into Forward and Lateral components
       const forwardVelocity = p.vx * fwdX + p.vy * fwdY;
       const lateralVelocity = p.vx * rightX + p.vy * rightY;
+
+      // Steering calculation
+      const currentSpeed = Math.hypot(p.vx, p.vy);
+      const speedKmh = currentSpeed * 22; // Scale to km/h
+      p.speed = Math.round(speedKmh);
+
+      // Determine movement direction relative to car heading (forward vs reversing)
+      const isMovingReverse = (forwardVelocity < -0.3) || (p.inputs.brake && !p.inputs.gas && forwardVelocity <= 0.2);
+
+      // Smooth, natural steering responsiveness that prevents twitchy snapping
+      if (currentSpeed > 0.35 || (p.inputs.brake && !p.inputs.gas)) {
+        const rawSteer = (p.inputs.left ? -1 : 0) + (p.inputs.right ? 1 : 0);
+        // Progressive steering smoothing: gradual turn rate based on speed
+        if (p.steerValue === undefined) p.steerValue = 0;
+        p.steerValue += (rawSteer - p.steerValue) * Math.min(1.0, 14 * dt);
+
+        // Turn rate scaled comfortably
+        const steerSpeedFactor = Math.min(1.0, currentSpeed / 8.5);
+        let baseHandling = (p.carModel.handling || 3.2) * 0.72;
+        let turnRate = baseHandling * (isMovingReverse ? 0.85 : steerSpeedFactor) * dt;
+
+        // If drifting with handbrake, allow controlled slide counter-steer
+        if (isHandbrake) {
+          turnRate *= 1.20;
+        }
+        if (p.onSurface === 'grass') {
+          turnRate *= 0.60;
+        }
+
+        // REVERSE STEERING INVERSION:
+        // When driving forward: Right key turns car clockwise (+ angle).
+        // When reversing (S / geri vites): Right key steers rear to right, swinging the front counter-clockwise (- angle)!
+        const steerSign = isMovingReverse ? -1 : 1;
+        p.angle += p.steerValue * turnRate * steerSign;
+      }
 
       // Acceleration / Braking Forces
       let forwardForce = 0;
@@ -579,21 +702,35 @@ export class RacingSession {
       p.x = Math.max(40, Math.min(this.track.width - 40, p.x));
       p.y = Math.max(40, Math.min(this.track.height - 40, p.y));
 
-      // Collisions with Track Barriers
+      // Collisions with Track Barriers & Tribunes
       for (const prop of this.track.props) {
         if (prop.type === 'barrier' || prop.type === 'tribune') {
           // AABB Collision
           if (p.x >= prop.x - 25 && p.x <= prop.x + prop.w + 25 &&
               p.y >= prop.y - 25 && p.y <= prop.y + prop.h + 25) {
-            // Collision response
-            p.vx *= -0.45;
-            p.vy *= -0.45;
+            // Determine impact angle relative to car heading: front vs rear
+            const impactFwd = p.vx * fwdX + p.vy * fwdY;
+            const impactDmg = Math.min(35, Math.max(8, Math.round(currentSpeed * 2.5)));
+
+            // Rebound physics
+            p.vx *= -0.50;
+            p.vy *= -0.50;
             p.x = p.prevX;
             p.y = p.prevY;
-            // Impact damage
-            const impactDmg = Math.min(30, Math.round(currentSpeed * 2.2));
-            p.damage.front = Math.max(0, p.damage.front - impactDmg);
-            p.damage.body = Math.max(0, p.damage.body - impactDmg * 0.7);
+
+            // If car was moving forward during collision -> front damage; if reversing / moving backwards -> rear damage
+            if (impactFwd < -0.3 || (p.inputs.brake && forwardVelocity <= 0.1)) {
+              p.damage.rear = Math.max(0, p.damage.rear - impactDmg);
+              p.damage.body = Math.max(0, p.damage.body - impactDmg * 0.6);
+            } else {
+              p.damage.front = Math.max(0, p.damage.front - impactDmg);
+              p.damage.body = Math.max(0, p.damage.body - impactDmg * 0.6);
+            }
+            // Harsh impacts also damage the engine
+            if (impactDmg > 18) {
+              p.damage.engine = Math.max(0, p.damage.engine - Math.round(impactDmg * 0.5));
+            }
+
             events.push({ type: 'crash', x: p.x, y: p.y, intensity: impactDmg });
           }
         } else if (prop.type === 'tires' || prop.type === 'tree') {
@@ -606,10 +743,21 @@ export class RacingSession {
             const push = (minD - cdist);
             p.x += (cdx / cdist) * push;
             p.y += (cdy / cdist) * push;
-            p.vx *= -0.4;
-            p.vy *= -0.4;
-            const impactDmg = Math.min(25, Math.round(currentSpeed * 1.8));
-            p.damage.front = Math.max(0, p.damage.front - impactDmg);
+
+            const impactFwd = p.vx * fwdX + p.vy * fwdY;
+            const impactDmg = Math.min(30, Math.max(6, Math.round(currentSpeed * 2.2)));
+
+            p.vx *= -0.45;
+            p.vy *= -0.45;
+
+            if (impactFwd < -0.3 || (p.inputs.brake && forwardVelocity <= 0.1)) {
+              p.damage.rear = Math.max(0, p.damage.rear - impactDmg);
+              p.damage.body = Math.max(0, p.damage.body - impactDmg * 0.5);
+            } else {
+              p.damage.front = Math.max(0, p.damage.front - impactDmg);
+              p.damage.body = Math.max(0, p.damage.body - impactDmg * 0.5);
+            }
+
             events.push({ type: 'crash', x: p.x, y: p.y, intensity: impactDmg });
           }
         }
@@ -775,9 +923,17 @@ export class RacingSession {
         ? Math.max(0, Math.ceil(this.config.timeLimit - (Date.now() - this.startTime) / 1000))
         : null,
       track: {
+        id: this.track.id,
+        name: this.track.name,
+        theme: this.track.theme,
         width: this.track.width,
         height: this.track.height,
-        pitLane: this.track.pitLane
+        roadWidth: this.track.roadWidth,
+        pitRoadWidth: this.track.pitRoadWidth,
+        waypoints: this.track.waypoints,
+        pitLane: this.track.pitLane,
+        props: this.track.props,
+        waterZones: this.track.waterZones || []
       },
       players: rankedPlayers.map(p => ({
         id: p.id,
