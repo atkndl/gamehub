@@ -103,43 +103,45 @@ export default function RacingCanvas({ state, myPlayerId }) {
       const track = curState?.track?.waypoints ? curState.track : TRACK_CONFIG;
 
       // Dynamic Track Bounding Calculation: Fit the active circuit perfectly onto screen
-      const waypoints = track.waypoints || [];
+      const waypoints = Array.isArray(track?.waypoints) && track.waypoints.length > 0
+        ? track.waypoints
+        : TRACK_CONFIG.waypoints;
       const xs = waypoints.map(w => w.x);
       const ys = waypoints.map(w => w.y);
-      const trackMinX = xs.length > 0 ? Math.min(...xs) - 140 : 360;
-      const trackMaxX = xs.length > 0 ? Math.max(...xs) + 140 : 3500;
-      const trackMinY = ys.length > 0 ? Math.min(...ys) - 240 : 380; // top grandstands
-      const trackMaxY = 2460; // pit garages & tents at south
+      const roadMargin = (track.roadWidth || 200) / 2 + 60;
 
-      const trackW = Math.max(2600, trackMaxX - trackMinX);
-      const trackH = Math.max(1800, trackMaxY - trackMinY);
-      const trackCenterX = (trackMinX + trackMaxX) / 2;
-      const trackCenterY = (trackMinY + trackMaxY) / 2;
+      // Calculate track bounds with road widths and prop bounds
+      const minX = Math.min(...xs) - roadMargin;
+      const maxX = Math.max(...xs) + roadMargin;
+      const minY = Math.min(Math.min(...ys) - roadMargin, 330); // Top grandstands at y=380
+      const maxY = 2480; // Pit lane & garages & tents at south
 
-      // Safe margins so track never clips under top HUD header (~70px) or bottom telemetry panel (~120px)
-      const scaleX = (width - 70) / trackW;
-      const scaleY = (height - 140) / trackH;
-      const fitZoom = Math.max(0.18, Math.min(0.60, Math.min(scaleX, scaleY)));
+      const trackW = Math.max(2600, maxX - minX);
+      const trackH = Math.max(1800, maxY - minY);
+      const trackCenterX = (minX + maxX) / 2;
+      const trackCenterY = (minY + maxY) / 2;
 
-      // Camera centered on track center, perfectly steady without disorienting jumping
-      const targetCamX = trackCenterX;
-      const targetCamY = trackCenterY;
+      // Safe margins so track never clips under top HUD header (~80px) or bottom telemetry panel (~165px)
+      const topHudPad = 85;
+      const bottomHudPad = 165;
+      const sidePad = 40;
 
-      smoothCamRef.current.x += (targetCamX - smoothCamRef.current.x) * 0.12;
-      smoothCamRef.current.y += (targetCamY - smoothCamRef.current.y) * 0.12;
+      const availW = Math.max(300, width - sidePad * 2);
+      const availH = Math.max(300, height - topHudPad - bottomHudPad);
+      const fitZoom = Math.min(availW / trackW, availH / trackH);
 
-      const camX = smoothCamRef.current.x;
-      const camY = smoothCamRef.current.y;
-      const zoom = fitZoom;
+      // Centered cleanly in the available screen viewport
+      const screenCenterX = width / 2;
+      const screenCenterY = topHudPad + availH / 2;
 
       // 1. Clear Screen
-      ctx.fillStyle = '#0f172a'; // Deep slate border outside map
+      ctx.fillStyle = '#090d16'; // Deep slate border outside map
       ctx.fillRect(0, 0, width, height);
 
       ctx.save();
-      ctx.translate(width / 2, height / 2);
-      ctx.scale(zoom, zoom);
-      ctx.translate(-camX, -camY);
+      ctx.translate(screenCenterX, screenCenterY);
+      ctx.scale(fitZoom, fitZoom);
+      ctx.translate(-trackCenterX, -trackCenterY);
 
       const isBridgeTheme = track.theme === 'bridge' || track.id === 'bosphorus';
       const isAlpineTheme = track.theme === 'alpine' || track.id === 'alps';
@@ -259,7 +261,7 @@ export default function RacingCanvas({ state, myPlayerId }) {
       ctx.setLineDash([]);
 
       // 5 Pit Service Box Markings on Asphalt (One designated for each car color)
-      pit.bays.forEach(bay => {
+      (pit?.bays || []).forEach(bay => {
         const isMyBay = myPlayer?.carColor === bay.colorKey;
 
         // Colored bay box
@@ -289,12 +291,14 @@ export default function RacingCanvas({ state, myPlayerId }) {
       });
       ctx.restore();
 
-      // 5. Start / Finish Line Checkered Grid (X: 1700, Y: 2150)
-      ctx.save();
-      const sfX = 1700;
-      const sfY = 2150;
-      const sfH = track.roadWidth;
+      // 5. Start / Finish Line Checkered Grid
+      const sfPoint = (track.waypoints && track.waypoints[0]) || { x: 1700, y: 2150 };
+      const sfX = sfPoint.x;
+      const sfY = sfPoint.y;
+      const sfH = track.roadWidth || 200;
       const sqSize = 14;
+
+      ctx.save();
       for (let sy = sfY - sfH / 2; sy < sfY + sfH / 2; sy += sqSize) {
         for (let col = 0; col < 2; col++) {
           const isWhite = (Math.floor(sy / sqSize) + col) % 2 === 0;
@@ -304,7 +308,7 @@ export default function RacingCanvas({ state, myPlayerId }) {
       }
 
       // Starting Grid Slot Markers on Asphalt
-      track.startGrid.forEach((grid, idx) => {
+      (track.startGrid || []).forEach((grid, idx) => {
         ctx.strokeStyle = '#ffffff';
         ctx.lineWidth = 3;
         ctx.strokeRect(grid.x - 30, grid.y - 20, 60, 40);
@@ -448,7 +452,7 @@ export default function RacingCanvas({ state, myPlayerId }) {
       });
 
       // Pit Tents & Pit Crew Mechanics next to Pit Bays (5 Team Garages)
-      pit.bays.forEach((bay, bIdx) => {
+      (pit?.bays || []).forEach((bay, bIdx) => {
         ctx.save();
         const tentImg = bay.tent === 'tent_red_large.png' ? imagesRef.current.props.tent_red : imagesRef.current.props.tent_blue;
         if (tentImg && tentImg.complete) {
@@ -474,9 +478,12 @@ export default function RacingCanvas({ state, myPlayerId }) {
       // 8. Render Players & Cars
       if (Array.isArray(curState?.players)) {
         curState.players.forEach(p => {
+          if (!p || typeof p.x !== 'number' || typeof p.y !== 'number' || isNaN(p.x) || isNaN(p.y)) return;
+          const pAngle = typeof p.angle === 'number' && !isNaN(p.angle) ? p.angle : 0;
+
           let interp = interpPlayersRef.current[p.id];
-          if (!interp) {
-            interp = { x: p.x, y: p.y, angle: p.angle, prevX: p.x, prevY: p.y };
+          if (!interp || Math.hypot(p.x - interp.x, p.y - interp.y) > 280) {
+            interp = { x: p.x, y: p.y, angle: pAngle, prevX: p.x, prevY: p.y };
             interpPlayersRef.current[p.id] = interp;
           } else {
             interp.prevX = interp.x;
@@ -485,11 +492,36 @@ export default function RacingCanvas({ state, myPlayerId }) {
             interp.y += (p.y - interp.y) * 0.45;
 
             // Angle wrap-around interpolation
-            let diff = p.angle - interp.angle;
+            let diff = pAngle - interp.angle;
             while (diff > Math.PI) diff -= Math.PI * 2;
             while (diff < -Math.PI) diff += Math.PI * 2;
             interp.angle += diff * 0.45;
           }
+
+          // Headlight Beams projecting forward onto asphalt
+          const cosF = Math.cos(interp.angle);
+          const sinF = Math.sin(interp.angle);
+          const rightF = -Math.sin(interp.angle);
+          const downF = Math.cos(interp.angle);
+
+          ctx.save();
+          const lightDist = 140;
+          const beamGrad = ctx.createRadialGradient(
+            interp.x + cosF * 30, interp.y + sinF * 30, 8,
+            interp.x + cosF * lightDist, interp.y + sinF * lightDist, lightDist
+          );
+          beamGrad.addColorStop(0, 'rgba(254, 240, 138, 0.40)');
+          beamGrad.addColorStop(0.5, 'rgba(254, 240, 138, 0.15)');
+          beamGrad.addColorStop(1, 'rgba(254, 240, 138, 0)');
+
+          ctx.fillStyle = beamGrad;
+          ctx.beginPath();
+          ctx.moveTo(interp.x + cosF * 25, interp.y + sinF * 25);
+          ctx.lineTo(interp.x + cosF * lightDist + rightF * 50, interp.y + sinF * lightDist + downF * 50);
+          ctx.lineTo(interp.x + cosF * lightDist - rightF * 50, interp.y + sinF * lightDist - downF * 50);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
 
           // Spawn Tire Skidmarks if drifting
           if (p.isDrifting || (p.handbrake && Math.hypot(p.vx, p.vy) > 3)) {
@@ -558,15 +590,15 @@ export default function RacingCanvas({ state, myPlayerId }) {
             }
           }
 
-          // Render Car Body with Guaranteed Visibility
+          // Render Car Body with Guaranteed High-Visibility Outlines & Glow
           ctx.save();
           ctx.translate(interp.x, interp.y);
           ctx.rotate(interp.angle + Math.PI / 2); // Rotate sprite to match heading
 
           // Car Drop Shadow
-          ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+          ctx.fillStyle = 'rgba(0, 0, 0, 0.50)';
           ctx.beginPath();
-          ctx.ellipse(4, 4, 24, 42, 0, 0, Math.PI * 2);
+          ctx.ellipse(5, 5, 26, 46, 0, 0, Math.PI * 2);
           ctx.fill();
 
           // Resolve car image or high-detail procedural race car fallback
@@ -574,63 +606,78 @@ export default function RacingCanvas({ state, myPlayerId }) {
           const carImg = imagesRef.current.cars[carColorKey] || imagesRef.current.cars.red;
           const isImgReady = Boolean(carImg && carImg.complete && carImg.naturalWidth > 0);
 
+          const teamColorHex = carColorKey === 'blue' ? '#3b82f6' :
+                               carColorKey === 'green' ? '#10b981' :
+                               carColorKey === 'yellow' ? '#f59e0b' :
+                               carColorKey === 'black' ? '#64748b' : '#ef4444';
+
           if (isImgReady) {
-            ctx.drawImage(carImg, -21, -39, 42, 78);
+            // Draw prominent car sprite
+            ctx.drawImage(carImg, -23, -42, 46, 84);
+
+            // Colored team halo outline
+            ctx.strokeStyle = teamColorHex;
+            ctx.lineWidth = 2.5;
+            ctx.strokeRect(-24, -43, 48, 86);
           } else {
             // Procedural Formula GT Race Car (Guarantees visible rendering even before images load!)
-            const bodyColor = carColorKey === 'blue' ? '#3b82f6' :
-                              carColorKey === 'green' ? '#10b981' :
-                              carColorKey === 'yellow' ? '#f59e0b' :
-                              carColorKey === 'black' ? '#1e293b' : '#ef4444';
+            const bodyColor = teamColorHex;
 
             // Tires
             ctx.fillStyle = '#0f172a';
-            ctx.fillRect(-24, -30, 8, 16);
-            ctx.fillRect(16, -30, 8, 16);
-            ctx.fillRect(-24, 16, 8, 16);
-            ctx.fillRect(16, 16, 8, 16);
+            ctx.fillRect(-26, -32, 9, 18);
+            ctx.fillRect(17, -32, 9, 18);
+            ctx.fillRect(-26, 16, 9, 18);
+            ctx.fillRect(17, 16, 9, 18);
 
             // Main Body Aerodynamic Chassis
             ctx.fillStyle = bodyColor;
             ctx.beginPath();
-            ctx.roundRect(-16, -36, 32, 72, 8);
+            ctx.roundRect(-18, -38, 36, 76, 8);
             ctx.fill();
             ctx.strokeStyle = '#ffffff';
-            ctx.lineWidth = 2;
+            ctx.lineWidth = 2.5;
             ctx.stroke();
 
             // Cockpit & Helmet
             ctx.fillStyle = '#0f172a';
             ctx.beginPath();
-            ctx.roundRect(-9, -10, 18, 24, 6);
+            ctx.roundRect(-10, -11, 20, 26, 6);
             ctx.fill();
             ctx.fillStyle = '#fde047';
             ctx.beginPath();
-            ctx.arc(0, 2, 5, 0, Math.PI * 2);
+            ctx.arc(0, 2, 6, 0, Math.PI * 2);
             ctx.fill();
 
             // Front & Rear Spoilers
             ctx.fillStyle = '#0f172a';
-            ctx.fillRect(-20, -38, 40, 6);
-            ctx.fillRect(-22, 32, 44, 7);
+            ctx.fillRect(-22, -40, 44, 7);
+            ctx.fillRect(-24, 34, 48, 8);
           }
 
           // Player Name & Rank Badge floating above car (Scaled for full-track fit)
           ctx.rotate(-(interp.angle + Math.PI / 2)); // Counter-rotate text
           const isMe = p.id === myPlayerId;
 
-          // Prominent Player Indicator Arrow for Self
+          // Prominent Player Indicator Arrow for Self (Big pulsing yellow indicator)
           if (isMe) {
             ctx.fillStyle = '#fde047';
             ctx.beginPath();
-            ctx.moveTo(0, -78);
-            ctx.lineTo(-10, -94);
-            ctx.lineTo(10, -94);
+            ctx.moveTo(0, -82);
+            ctx.lineTo(-12, -100);
+            ctx.lineTo(12, -100);
             ctx.closePath();
             ctx.fill();
             ctx.strokeStyle = '#000000';
-            ctx.lineWidth = 2;
+            ctx.lineWidth = 2.5;
             ctx.stroke();
+
+            // "SEN" badge above arrow
+            ctx.fillStyle = '#fde047';
+            ctx.font = '900 13px "Inter", sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('SEN', 0, -108);
           }
 
           // Background pill for nickname
@@ -640,9 +687,11 @@ export default function RacingCanvas({ state, myPlayerId }) {
           ctx.lineWidth = isMe ? 2.5 : 1.5;
           ctx.strokeRect(-65, -74, 130, 26);
 
-          ctx.font = isMe ? '900 16px "Inter", sans-serif' : 'bold 14px "Inter", sans-serif';
+          ctx.font = isMe ? '900 15px "Inter", sans-serif' : 'bold 13px "Inter", sans-serif';
           ctx.fillStyle = isMe ? '#fde047' : '#ffffff';
-          ctx.fillText(p.name || 'Yarışçı', 0, -56);
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(p.name || 'Yarışçı', 0, -60);
 
           ctx.restore();
         });
@@ -673,7 +722,8 @@ export default function RacingCanvas({ state, myPlayerId }) {
       // 10. Starting Countdown Lights Gantry (Rendered overhead at start line)
       if (curState?.countdownSeconds != null && curState.countdownSeconds > 0) {
         ctx.save();
-        ctx.translate(1700, 2150);
+        const sfPt = (track.waypoints && track.waypoints[0]) || { x: 1700, y: 2150 };
+        ctx.translate(sfPt.x, sfPt.y);
 
         // Overhead gantry box
         ctx.fillStyle = 'rgba(15, 23, 42, 0.95)';

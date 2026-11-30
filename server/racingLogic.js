@@ -931,6 +931,8 @@ export class RacingSession {
         roadWidth: this.track.roadWidth,
         pitRoadWidth: this.track.pitRoadWidth,
         waypoints: this.track.waypoints,
+        checkpoints: this.track.checkpoints,
+        startGrid: this.track.startGrid,
         pitLane: this.track.pitLane,
         props: this.track.props,
         waterZones: this.track.waterZones || []
