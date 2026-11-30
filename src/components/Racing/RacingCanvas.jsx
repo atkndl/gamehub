@@ -100,30 +100,40 @@ export default function RacingCanvas({ state, myPlayerId }) {
         ? curState.players.find(p => p.id === myPlayerId) || curState.players[0]
         : curState?.players?.[myPlayerId];
 
-      // Full Track Fitting: Scale track so the entire circuit fits on screen!
-      // All racers can see each other, the full track, pit lane, and positions at all times
-      const activeW = 3200;
-      const activeH = 2300;
-      const trackCenterX = 1925;
-      const trackCenterY = 1375;
+      const track = curState?.track?.waypoints ? curState.track : TRACK_CONFIG;
 
-      const scaleX = (width - 40) / activeW;
-      const scaleY = (height - 90) / activeH;
-      const fitZoom = Math.max(0.24, Math.min(0.65, Math.min(scaleX, scaleY)));
+      // Dynamic Track Bounding Calculation: Fit the active circuit perfectly onto screen
+      const waypoints = track.waypoints || [];
+      const xs = waypoints.map(w => w.x);
+      const ys = waypoints.map(w => w.y);
+      const trackMinX = xs.length > 0 ? Math.min(...xs) - 140 : 360;
+      const trackMaxX = xs.length > 0 ? Math.max(...xs) + 140 : 3500;
+      const trackMinY = ys.length > 0 ? Math.min(...ys) - 240 : 380; // top grandstands
+      const trackMaxY = 2460; // pit garages & tents at south
 
-      // Very subtle, smooth camera bias towards player while keeping whole circuit in view
-      const targetCamX = trackCenterX + (myPlayer ? (myPlayer.x - trackCenterX) * 0.15 : 0);
-      const targetCamY = trackCenterY + (myPlayer ? (myPlayer.y - trackCenterY) * 0.15 : 0);
+      const trackW = Math.max(2600, trackMaxX - trackMinX);
+      const trackH = Math.max(1800, trackMaxY - trackMinY);
+      const trackCenterX = (trackMinX + trackMaxX) / 2;
+      const trackCenterY = (trackMinY + trackMaxY) / 2;
 
-      smoothCamRef.current.x += (targetCamX - smoothCamRef.current.x) * 0.08;
-      smoothCamRef.current.y += (targetCamY - smoothCamRef.current.y) * 0.08;
+      // Safe margins so track never clips under top HUD header (~70px) or bottom telemetry panel (~120px)
+      const scaleX = (width - 70) / trackW;
+      const scaleY = (height - 140) / trackH;
+      const fitZoom = Math.max(0.18, Math.min(0.60, Math.min(scaleX, scaleY)));
+
+      // Camera centered on track center, perfectly steady without disorienting jumping
+      const targetCamX = trackCenterX;
+      const targetCamY = trackCenterY;
+
+      smoothCamRef.current.x += (targetCamX - smoothCamRef.current.x) * 0.12;
+      smoothCamRef.current.y += (targetCamY - smoothCamRef.current.y) * 0.12;
 
       const camX = smoothCamRef.current.x;
       const camY = smoothCamRef.current.y;
       const zoom = fitZoom;
 
       // 1. Clear Screen
-      ctx.fillStyle = '#14532d'; // Dark rich grass border
+      ctx.fillStyle = '#0f172a'; // Deep slate border outside map
       ctx.fillRect(0, 0, width, height);
 
       ctx.save();
@@ -131,7 +141,6 @@ export default function RacingCanvas({ state, myPlayerId }) {
       ctx.scale(zoom, zoom);
       ctx.translate(-camX, -camY);
 
-      const track = curState?.track?.waypoints ? curState.track : TRACK_CONFIG;
       const isBridgeTheme = track.theme === 'bridge' || track.id === 'bosphorus';
       const isAlpineTheme = track.theme === 'alpine' || track.id === 'alps';
 
@@ -549,23 +558,61 @@ export default function RacingCanvas({ state, myPlayerId }) {
             }
           }
 
-          // Render Car Body
+          // Render Car Body with Guaranteed Visibility
           ctx.save();
           ctx.translate(interp.x, interp.y);
           ctx.rotate(interp.angle + Math.PI / 2); // Rotate sprite to match heading
 
           // Car Drop Shadow
-          ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+          ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
           ctx.beginPath();
-          ctx.ellipse(4, 4, 22, 38, 0, 0, Math.PI * 2);
+          ctx.ellipse(4, 4, 24, 42, 0, 0, Math.PI * 2);
           ctx.fill();
 
-          const carImg = imagesRef.current.cars[p.carColor] || imagesRef.current.cars.red;
-          if (carImg && carImg.complete) {
+          // Resolve car image or high-detail procedural race car fallback
+          const carColorKey = p.carColor || 'red';
+          const carImg = imagesRef.current.cars[carColorKey] || imagesRef.current.cars.red;
+          const isImgReady = Boolean(carImg && carImg.complete && carImg.naturalWidth > 0);
+
+          if (isImgReady) {
             ctx.drawImage(carImg, -21, -39, 42, 78);
           } else {
-            ctx.fillStyle = p.carColor === 'blue' ? '#3b82f6' : '#ef4444';
-            ctx.fillRect(-20, -38, 40, 76);
+            // Procedural Formula GT Race Car (Guarantees visible rendering even before images load!)
+            const bodyColor = carColorKey === 'blue' ? '#3b82f6' :
+                              carColorKey === 'green' ? '#10b981' :
+                              carColorKey === 'yellow' ? '#f59e0b' :
+                              carColorKey === 'black' ? '#1e293b' : '#ef4444';
+
+            // Tires
+            ctx.fillStyle = '#0f172a';
+            ctx.fillRect(-24, -30, 8, 16);
+            ctx.fillRect(16, -30, 8, 16);
+            ctx.fillRect(-24, 16, 8, 16);
+            ctx.fillRect(16, 16, 8, 16);
+
+            // Main Body Aerodynamic Chassis
+            ctx.fillStyle = bodyColor;
+            ctx.beginPath();
+            ctx.roundRect(-16, -36, 32, 72, 8);
+            ctx.fill();
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            // Cockpit & Helmet
+            ctx.fillStyle = '#0f172a';
+            ctx.beginPath();
+            ctx.roundRect(-9, -10, 18, 24, 6);
+            ctx.fill();
+            ctx.fillStyle = '#fde047';
+            ctx.beginPath();
+            ctx.arc(0, 2, 5, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Front & Rear Spoilers
+            ctx.fillStyle = '#0f172a';
+            ctx.fillRect(-20, -38, 40, 6);
+            ctx.fillRect(-22, 32, 44, 7);
           }
 
           // Player Name & Rank Badge floating above car (Scaled for full-track fit)
@@ -577,13 +624,16 @@ export default function RacingCanvas({ state, myPlayerId }) {
             ctx.fillStyle = '#fde047';
             ctx.beginPath();
             ctx.moveTo(0, -78);
-            ctx.lineTo(-9, -92);
-            ctx.lineTo(9, -92);
+            ctx.lineTo(-10, -94);
+            ctx.lineTo(10, -94);
             ctx.closePath();
             ctx.fill();
+            ctx.strokeStyle = '#000000';
+            ctx.lineWidth = 2;
+            ctx.stroke();
           }
 
-          // Background pill for nickname (Enlarged slightly for crisp overview visibility)
+          // Background pill for nickname
           ctx.fillStyle = isMe ? 'rgba(15, 23, 42, 0.95)' : 'rgba(15, 23, 42, 0.85)';
           ctx.fillRect(-65, -74, 130, 26);
           ctx.strokeStyle = isMe ? '#f59e0b' : 'rgba(255, 255, 255, 0.35)';
@@ -592,7 +642,7 @@ export default function RacingCanvas({ state, myPlayerId }) {
 
           ctx.font = isMe ? '900 16px "Inter", sans-serif' : 'bold 14px "Inter", sans-serif';
           ctx.fillStyle = isMe ? '#fde047' : '#ffffff';
-          ctx.fillText(p.name, 0, -56);
+          ctx.fillText(p.name || 'Yarışçı', 0, -56);
 
           ctx.restore();
         });
