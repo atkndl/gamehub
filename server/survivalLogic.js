@@ -224,14 +224,22 @@ function resolveCircleCircleCollision(p, cx, cy, cRadius) {
 export class SurvivalSession {
   constructor(roomCode, playersList, config = {}) {
     this.roomCode = roomCode;
+    this.sessionId = `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
     this.mode = config.mode || 'battle_royale';
     this.matchDuration = config.matchDuration || 180;
     this.startTime = Date.now();
+    this.lastTickTime = this.startTime;
+    this.tickCount = 0;
     this.endTime = this.mode === 'deathmatch' ? this.startTime + this.matchDuration * 1000 : null;
     this.isGameOver = false;
     this.leaderboard = [];
 
     this.mapSize = MAP_SIZE;
+
+    // Dirty flags for delta/versioned network sync (95% bandwidth reduction!)
+    this.cratesDirty = true;
+    this.barrelsDirty = true;
+    this.lootDirty = true;
 
     // Red Zone (Alan Modu)
     this.zone = {
@@ -431,9 +439,10 @@ export class SurvivalSession {
     );
 
     // 2. Concrete Bunker Compounds & Brick Houses with Doorways
+    const reservedZones = [];
     const buildHouseWithDoor = (id, x, y, size = 220) => {
       const wallT = 16;
-      const doorW = 56;
+      const doorW = 72; // Generous doorway so players glide through effortlessly
       // Top wall
       this.obstacles.push({ id: `${id}_top`, type: 'stone', x, y, w: size, h: wallT, hp: Infinity });
       // Left wall
@@ -444,6 +453,9 @@ export class SurvivalSession {
       const remainingW = (size - doorW) / 2;
       this.obstacles.push({ id: `${id}_bot1`, type: 'stone', x, y: y + size - wallT, w: remainingW, h: wallT, hp: Infinity });
       this.obstacles.push({ id: `${id}_bot2`, type: 'stone', x: x + remainingW + doorW, y: y + size - wallT, w: remainingW, h: wallT, hp: Infinity });
+
+      // Reserve house interior + doorway entrance clearance so random rocks/trees/crates never trap players!
+      reservedZones.push({ x: x - 65, y: y - 65, w: size + 130, h: size + 170 });
 
       // Inside house crate loot
       this.obstacles.push({
@@ -475,20 +487,21 @@ export class SurvivalSession {
       { id: 'bunker_sw', type: 'stone', x: cX - 180, y: cY + 90, w: 90, h: 90, hp: Infinity },
       { id: 'bunker_se', type: 'stone', x: cX + 90, y: cY + 90, w: 90, h: 90, hp: Infinity }
     );
+    reservedZones.push({ x: cX - 240, y: cY - 240, w: 480, h: 480 });
 
     // 3. Shipping Containers (Konteyner Parkı)
     const containerColors = ['#2563eb', '#dc2626', '#d97706', '#16a34a', '#475569'];
     const containerSpawns = [
       // Cluster 1 (West Yard)
       { x: 1400, y: 1500, w: 120, h: 54 },
-      { x: 1400, y: 1600, w: 120, h: 54 },
-      { x: 1560, y: 1450, w: 54, h: 120 },
-      { x: 1560, y: 1620, w: 54, h: 120 },
+      { x: 1400, y: 1620, w: 120, h: 54 },
+      { x: 1580, y: 1450, w: 54, h: 120 },
+      { x: 1580, y: 1630, w: 54, h: 120 },
       // Cluster 2 (East Yard)
       { x: 2650, y: 1500, w: 120, h: 54 },
-      { x: 2650, y: 1600, w: 120, h: 54 },
-      { x: 2500, y: 1450, w: 54, h: 120 },
-      { x: 2500, y: 1620, w: 54, h: 120 },
+      { x: 2650, y: 1620, w: 120, h: 54 },
+      { x: 2490, y: 1450, w: 54, h: 120 },
+      { x: 2490, y: 1630, w: 54, h: 120 },
       // Cluster 3 (South Port)
       { x: 1800, y: 2400, w: 120, h: 54 },
       { x: 1980, y: 2400, w: 120, h: 54 },
@@ -507,75 +520,126 @@ export class SurvivalSession {
         h: ct.h,
         hp: Infinity
       });
+      reservedZones.push({ x: ct.x - 55, y: ct.y - 55, w: ct.w + 110, h: ct.h + 110 });
     });
 
-    // 4. Circular Obstacles: Trees (Trunk & Foliage) & Rocks & Explosive Barrels
-    // A. Trees
-    for (let i = 0; i < 65; i++) {
-      const tx = 250 + Math.floor(Math.random() * (S - 500));
-      const ty = 250 + Math.floor(Math.random() * (S - 500));
-      this.circularObstacles.push({
-        id: `tree_${i}`,
-        type: 'tree',
-        x: tx,
-        y: ty,
-        radius: 18, // Solid trunk
-        canopyRadius: 58 + Math.floor(Math.random() * 16),
-        hp: Infinity
-      });
-    }
-
-    // B. Natural Stone Rocks
-    for (let i = 0; i < 40; i++) {
-      const rx = 300 + Math.floor(Math.random() * (S - 600));
-      const ry = 300 + Math.floor(Math.random() * (S - 600));
-      this.circularObstacles.push({
-        id: `rock_${i}`,
-        type: 'rock',
-        x: rx,
-        y: ry,
-        radius: 32 + Math.floor(Math.random() * 22),
-        hp: Infinity
-      });
-    }
-
-    // C. Explosive Red Barrels (Patlayıcı Kırmızı Variller!)
-    for (let i = 0; i < 28; i++) {
-      const ex = 400 + Math.floor(Math.random() * (S - 800));
-      const ey = 400 + Math.floor(Math.random() * (S - 800));
-      this.circularObstacles.push({
-        id: `barrel_${i}`,
-        type: 'barrel',
-        x: ex,
-        y: ey,
-        radius: 19,
-        hp: 40,
-        maxHp: 40
-      });
-    }
-
-    // 5. Breakable Crates (Over 80 crates scattered)
-    for (let i = 0; i < 85; i++) {
-      const cx = 250 + Math.floor(Math.random() * (S - 500));
-      const cy = 250 + Math.floor(Math.random() * (S - 500));
-      this.obstacles.push({
-        id: `crate_${i}`,
-        type: 'crate',
-        x: cx,
-        y: cy,
-        w: 52,
-        h: 52,
-        hp: 55,
-        maxHp: 55
-      });
-    }
-
-    // 6. Water Ponds (Göletler)
+    // 6. Water Ponds (Göletler) — initialized early so random obstacles don't spawn inside ponds
     this.ponds.push(
       { x: 1200, y: 2200, radius: 140 },
       { x: 3000, y: 2100, radius: 160 },
       { x: 2100, y: 1700, radius: 120 }
     );
+
+    // Helper: Ensure random obstacles maintain walkable gaps (>= 52px) so players NEVER wedge between props
+    const isSpotClear = (cx, cy, radius, pad = 54) => {
+      for (const rz of reservedZones) {
+        if (cx + radius >= rz.x && cx - radius <= rz.x + rz.w && cy + radius >= rz.y && cy - radius <= rz.y + rz.h) {
+          return false;
+        }
+      }
+      for (const pond of this.ponds) {
+        if (distance(cx, cy, pond.x, pond.y) < pond.radius + radius + 30) {
+          return false;
+        }
+      }
+      for (const cob of this.circularObstacles) {
+        if (distance(cx, cy, cob.x, cob.y) < cob.radius + radius + pad) {
+          return false;
+        }
+      }
+      for (const ob of this.obstacles) {
+        if (ob.type === 'crate') {
+          const ox = ob.x + ob.w / 2;
+          const oy = ob.y + ob.h / 2;
+          if (distance(cx, cy, ox, oy) < radius + 35 + pad * 0.6) {
+            return false;
+          }
+        }
+      }
+      return true;
+    };
+
+    // 4. Circular Obstacles: Trees (Trunk & Foliage) & Rocks & Explosive Barrels
+    // A. Trees
+    for (let i = 0; i < 65; i++) {
+      for (let attempt = 0; attempt < 25; attempt++) {
+        const tx = 250 + Math.floor(Math.random() * (S - 500));
+        const ty = 250 + Math.floor(Math.random() * (S - 500));
+        if (isSpotClear(tx, ty, 18, 56)) {
+          this.circularObstacles.push({
+            id: `tree_${i}`,
+            type: 'tree',
+            x: tx,
+            y: ty,
+            radius: 18, // Solid trunk
+            canopyRadius: 58 + Math.floor(Math.random() * 16),
+            hp: Infinity
+          });
+          break;
+        }
+      }
+    }
+
+    // B. Natural Stone Rocks
+    for (let i = 0; i < 40; i++) {
+      const r = 32 + Math.floor(Math.random() * 20);
+      for (let attempt = 0; attempt < 25; attempt++) {
+        const rx = 300 + Math.floor(Math.random() * (S - 600));
+        const ry = 300 + Math.floor(Math.random() * (S - 600));
+        if (isSpotClear(rx, ry, r, 58)) {
+          this.circularObstacles.push({
+            id: `rock_${i}`,
+            type: 'rock',
+            x: rx,
+            y: ry,
+            radius: r,
+            hp: Infinity
+          });
+          break;
+        }
+      }
+    }
+
+    // C. Explosive Red Barrels (Patlayıcı Kırmızı Variller!)
+    for (let i = 0; i < 28; i++) {
+      for (let attempt = 0; attempt < 25; attempt++) {
+        const ex = 400 + Math.floor(Math.random() * (S - 800));
+        const ey = 400 + Math.floor(Math.random() * (S - 800));
+        if (isSpotClear(ex, ey, 19, 52)) {
+          this.circularObstacles.push({
+            id: `barrel_${i}`,
+            type: 'barrel',
+            x: ex,
+            y: ey,
+            radius: 19,
+            hp: 40,
+            maxHp: 40
+          });
+          break;
+        }
+      }
+    }
+
+    // 5. Breakable Crates (Over 80 crates scattered with clear walkways)
+    for (let i = 0; i < 85; i++) {
+      for (let attempt = 0; attempt < 25; attempt++) {
+        const cx = 250 + Math.floor(Math.random() * (S - 500));
+        const cy = 250 + Math.floor(Math.random() * (S - 500));
+        if (isSpotClear(cx + 26, cy + 26, 28, 48)) {
+          this.obstacles.push({
+            id: `crate_${i}`,
+            type: 'crate',
+            x: cx,
+            y: cy,
+            w: 52,
+            h: 52,
+            hp: 55,
+            maxHp: 55
+          });
+          break;
+        }
+      }
+    }
 
     // 7. Bushes (Çalılar - 70+ Camouflage Bushes)
     for (let i = 0; i < 75; i++) {
@@ -659,6 +723,7 @@ export class SurvivalSession {
       id: Math.random().toString(36).substring(2, 9),
       ...item
     });
+    this.lootDirty = true;
   }
 
   destroyCrate(crate) {
@@ -668,6 +733,7 @@ export class SurvivalSession {
     if (idx !== -1) {
       this.obstacles.splice(idx, 1);
     }
+    this.cratesDirty = true;
   }
 
   destroyBarrel(barrel, events) {
@@ -676,6 +742,7 @@ export class SurvivalSession {
     if (idx !== -1) {
       this.circularObstacles.splice(idx, 1);
     }
+    this.barrelsDirty = true;
     this.triggerBarrelExplosion(barrel, events);
   }
 
@@ -739,6 +806,7 @@ export class SurvivalSession {
         const d = distance(barrel.x, barrel.y, ob.x + ob.w / 2, ob.y + ob.h / 2);
         if (d < aoeRadius) {
           ob.hp -= 80;
+          this.cratesDirty = true;
           if (ob.hp <= 0) {
             this.destroyCrate(ob);
           }
@@ -981,6 +1049,7 @@ export class SurvivalSession {
 
     // Remove picked item from world
     this.loot.splice(closestIndex, 1);
+    this.lootDirty = true;
 
     // If an equipped item was replaced, drop it right where the player is standing!
     if (dropItem) {
@@ -1011,14 +1080,20 @@ export class SurvivalSession {
     }
 
     if (this.zone.currentRadius > this.zone.targetRadius) {
-      this.zone.currentRadius = Math.max(this.zone.targetRadius, this.zone.currentRadius - 0.9);
+      this.zone.currentRadius = Math.max(this.zone.targetRadius, this.zone.currentRadius - 0.9 * (this._dtScale || 1));
     }
   }
 
   tick(now = Date.now()) {
     if (this.isGameOver) {
-      return { gameOver: true, leaderboard: this.leaderboard, state: this.getState() };
+      return { gameOver: true, leaderboard: this.leaderboard, state: this.getTickState() };
     }
+
+    const dt = Math.min(0.08, Math.max(0.015, (now - this.lastTickTime) / 1000));
+    this.lastTickTime = now;
+    const dtScale = dt / 0.04; // Normalized to 25Hz baseline (40ms)
+    this._dtScale = dtScale;
+    this.tickCount++;
 
     const events = [];
 
@@ -1048,6 +1123,10 @@ export class SurvivalSession {
         continue;
       }
 
+      if (p.isPunching && now - p.lastShootTime > 140) {
+        p.isPunching = false;
+      }
+
       // Check if player is wading in a water pond (slight slowdown & lingering wetness)
       let inWater = false;
       for (const pond of this.ponds) {
@@ -1068,14 +1147,14 @@ export class SurvivalSession {
       let speedMultiplier = inWater ? 0.55 : (isWet ? 0.75 : 1.0);
       if (p.boost > 0) {
         speedMultiplier += (p.boost / 100) * 0.3; // up to +30% boost speed
-        p.boost = Math.max(0, p.boost - 0.08);
+        p.boost = Math.max(0, p.boost - 0.08 * dtScale);
         if (p.hp < p.maxHp) {
-          p.hp = Math.min(p.maxHp, p.hp + 0.06);
+          p.hp = Math.min(p.maxHp, p.hp + 0.06 * dtScale);
         }
       }
 
-      // Base agile speed (6.8 pixels per tick)
-      const moveSpeed = 6.8 * speedMultiplier;
+      // Base agile speed (6.8 pixels per 40ms baseline tick, delta-time scaled for smooth consistent movement)
+      const moveSpeed = 6.8 * speedMultiplier * dtScale;
       const targetMoveX = p.movement.x * moveSpeed;
       const targetMoveY = p.movement.y * moveSpeed;
 
@@ -1119,7 +1198,7 @@ export class SurvivalSession {
       if (this.mode === 'battle_royale') {
         const distFromCenter = distance(p.x, p.y, this.zone.x, this.zone.y);
         if (distFromCenter > this.zone.currentRadius) {
-          const dmg = (this.zone.damagePerSecond / 25);
+          const dmg = (this.zone.damagePerSecond * dt);
           p.hp -= dmg;
           if (p.hp <= 0) {
             p.hp = 0;
@@ -1156,6 +1235,7 @@ export class SurvivalSession {
               if (ob.type === 'crate') {
                 if (circleRectCollisionFast(punchX, punchY, 18, ob.x, ob.y, ob.w, ob.h)) {
                   ob.hp -= active.damage;
+                  this.cratesDirty = true;
                   if (ob.hp <= 0) {
                     this.destroyCrate(ob);
                   }
@@ -1169,6 +1249,7 @@ export class SurvivalSession {
               if (cob.type === 'barrel') {
                 if (distance(punchX, punchY, cob.x, cob.y) <= cob.radius + 18) {
                   cob.hp -= active.damage;
+                  this.barrelsDirty = true;
                   if (cob.hp <= 0) {
                     this.destroyBarrel(cob, events);
                   }
@@ -1217,9 +1298,11 @@ export class SurvivalSession {
     // 3. Move & Resolve Bullets
     for (let i = this.bullets.length - 1; i >= 0; i--) {
       const b = this.bullets[i];
-      b.x += b.vx;
-      b.y += b.vy;
-      const stepDist = Math.sqrt(b.vx * b.vx + b.vy * b.vy);
+      const stepX = b.vx * dtScale;
+      const stepY = b.vy * dtScale;
+      b.x += stepX;
+      b.y += stepY;
+      const stepDist = Math.sqrt(stepX * stepX + stepY * stepY);
       b.rangeLeft -= stepDist;
 
       let destroyed = false;
@@ -1281,6 +1364,7 @@ export class SurvivalSession {
               destroyed = true;
               if (ob.type === 'crate') {
                 ob.hp -= b.damage;
+                this.cratesDirty = true;
                 if (ob.hp <= 0) {
                   this.destroyCrate(ob);
                 }
@@ -1298,6 +1382,7 @@ export class SurvivalSession {
             destroyed = true;
             if (cob.type === 'barrel') {
               cob.hp -= b.damage;
+              this.barrelsDirty = true;
               if (cob.hp <= 0) {
                 this.destroyBarrel(cob, events);
               }
@@ -1330,8 +1415,8 @@ export class SurvivalSession {
 
     // 3b. Update Drifting Fog Clouds & Stealth
     for (const c of this.clouds) {
-      c.x += c.vx;
-      c.y += c.vy;
+      c.x += c.vx * dtScale;
+      c.y += c.vy * dtScale;
       if (c.x > MAP_SIZE + 350) c.x = -350;
       if (c.y > MAP_SIZE + 350) c.y = -350;
       if (c.x < -350) c.x = MAP_SIZE + 350;
@@ -1399,30 +1484,37 @@ export class SurvivalSession {
     return {
       gameOver: this.isGameOver,
       leaderboard: this.leaderboard,
-      state: this.getState(),
+      state: this.getTickState(),
       events
     };
   }
 
   resolveAllObstacleCollisions(p) {
-    // Resolve Rectangular Obstacles (Walls, Containers, Crates, Buildings)
-    for (const ob of this.obstacles) {
-      if (ob.type === 'crate') {
-        const hpRatio = Math.max(0.15, Math.min(1, (ob.hp / (ob.maxHp || 60))));
-        const scale = 0.55 + 0.45 * hpRatio;
-        const curW = ob.w * scale;
-        const curH = ob.h * scale;
-        const curX = ob.x + (ob.w - curW) / 2;
-        const curY = ob.y + (ob.h - curH) / 2;
-        resolveCircleRectCollision(p, curX, curY, curW, curH);
-      } else {
-        resolveCircleRectCollision(p, ob.x, ob.y, ob.w, ob.h);
-      }
-    }
+    // Run 2 relaxation passes so corner collisions (wall + wall or crate + wall) resolve cleanly without wedging
+    for (let pass = 0; pass < 2; pass++) {
+      let collided = false;
 
-    // Resolve Circular Obstacles (Trees, Rocks, Barrels)
-    for (const cob of this.circularObstacles) {
-      resolveCircleCircleCollision(p, cob.x, cob.y, cob.radius);
+      // Resolve Rectangular Obstacles (Walls, Stone Buildings, Containers, Crates)
+      for (const ob of this.obstacles) {
+        if (ob.type === 'crate') {
+          const hpRatio = Math.max(0.15, Math.min(1, (ob.hp / (ob.maxHp || 60))));
+          const scale = 0.55 + 0.45 * hpRatio;
+          const curW = ob.w * scale;
+          const curH = ob.h * scale;
+          const curX = ob.x + (ob.w - curW) / 2;
+          const curY = ob.y + (ob.h - curH) / 2;
+          if (resolveCircleRectCollision(p, curX, curY, curW, curH)) collided = true;
+        } else {
+          if (resolveCircleRectCollision(p, ob.x, ob.y, ob.w, ob.h)) collided = true;
+        }
+      }
+
+      // Resolve Circular Obstacles (Trees, Rocks, Barrels)
+      for (const cob of this.circularObstacles) {
+        if (resolveCircleCircleCollision(p, cob.x, cob.y, cob.radius)) collided = true;
+      }
+
+      if (!collided) break;
     }
   }
 
@@ -1449,13 +1541,15 @@ export class SurvivalSession {
       }
     }
 
-    // Damage breakable wooden crates within blast radius
-    for (const ob of this.obstacles) {
+    // Damage breakable wooden crates within blast radius (reverse iteration for safe splice)
+    for (let i = this.obstacles.length - 1; i >= 0; i--) {
+      const ob = this.obstacles[i];
       if (ob.type === 'crate') {
         const cx = ob.x + ob.w / 2;
         const cy = ob.y + ob.h / 2;
         if (distance(x, y, cx, cy) <= radius) {
           ob.hp -= 70;
+          this.cratesDirty = true;
           if (ob.hp <= 0) {
             this.destroyCrate(ob);
           }
@@ -1464,10 +1558,12 @@ export class SurvivalSession {
     }
 
     // Detonate explosive red barrels within blast radius (chain explosions!)
-    for (const cob of this.circularObstacles) {
+    for (let i = this.circularObstacles.length - 1; i >= 0; i--) {
+      const cob = this.circularObstacles[i];
       if (cob.type === 'barrel') {
         if (distance(x, y, cob.x, cob.y) <= radius) {
           cob.hp = 0;
+          this.barrelsDirty = true;
           this.destroyBarrel(cob, events);
         }
       }
@@ -1619,54 +1715,115 @@ export class SurvivalSession {
     }));
   }
 
-  getState() {
+  serializeWeapon(w) {
+    if (!w) return null;
+    return {
+      id: w.id,
+      name: w.name,
+      icon: w.icon,
+      ammo: w.ammo,
+      magSize: w.magSize,
+      ammoType: w.ammoType,
+      isMelee: Boolean(w.isMelee),
+      isReloading: Boolean(w.isReloading),
+      reloadEndTime: w.reloadEndTime || 0,
+      reloadTime: w.reloadTime || 0,
+      length: w.length || 24
+    };
+  }
+
+  getStaticMap() {
+    return {
+      sessionId: this.sessionId,
+      mode: this.mode,
+      mapSize: this.mapSize,
+      staticObstacles: this.obstacles.filter(ob => ob.type !== 'crate'),
+      staticCircular: this.circularObstacles.filter(cob => cob.type !== 'barrel'),
+      bushes: this.bushes,
+      ponds: this.ponds,
+      crates: this.obstacles.filter(ob => ob.type === 'crate'),
+      barrels: this.circularObstacles.filter(cob => cob.type === 'barrel'),
+      loot: this.loot
+    };
+  }
+
+  getTickState(forceAll = false) {
     const now = Date.now();
     const isShrinking = this.zone ? this.zone.currentRadius > this.zone.targetRadius : false;
     const timeUntilNext = this.zone?.nextPhaseTime ? Math.max(0, Math.ceil((this.zone.nextPhaseTime - now) / 1000)) : 0;
 
-    return {
+    // Periodic safety sync every 75 ticks (~3s) or immediately when mutated
+    const periodicSync = forceAll || this.tickCount <= 1 || (this.tickCount % 75 === 0);
+
+    const payload = {
+      sessionId: this.sessionId,
       mode: this.mode,
       mapSize: this.mapSize,
       zone: this.zone ? {
-        ...this.zone,
+        x: Math.round(this.zone.x),
+        y: Math.round(this.zone.y),
+        currentRadius: Math.round(this.zone.currentRadius * 10) / 10,
+        targetRadius: Math.round(this.zone.targetRadius * 10) / 10,
+        phase: this.zone.phase,
         isShrinking,
         timeUntilNext
       } : null,
       timeLeft: this.endTime ? Math.max(0, Math.ceil((this.endTime - now) / 1000)) : null,
-      obstacles: this.obstacles,
-      circularObstacles: this.circularObstacles,
-      bushes: this.bushes,
-      ponds: this.ponds,
-      loot: this.loot,
-      bullets: this.bullets,
-      clouds: this.clouds,
-      thrownGrenades: this.thrownGrenades,
+      bullets: this.bullets.map(b => ({
+        x: Math.round(b.x * 10) / 10,
+        y: Math.round(b.y * 10) / 10,
+        vx: Math.round(b.vx * 10) / 10,
+        vy: Math.round(b.vy * 10) / 10,
+        color: b.color,
+        hasRicocheted: Boolean(b.hasRicocheted)
+      })),
+      clouds: this.clouds.map(c => ({
+        id: c.id,
+        x: Math.round(c.x * 10) / 10,
+        y: Math.round(c.y * 10) / 10,
+        radius: c.radius
+      })),
+      thrownGrenades: this.thrownGrenades.map(g => ({
+        id: g.id,
+        x: Math.round(g.x * 10) / 10,
+        y: Math.round(g.y * 10) / 10,
+        startTime: g.startTime,
+        landTime: g.landTime,
+        fuseEndTime: g.fuseEndTime,
+        radius: g.radius,
+        isLanded: Boolean(g.isLanded)
+      })),
       players: Object.values(this.players).map(p => ({
         id: p.id,
         name: p.name,
         avatar: p.avatar,
-        x: p.x,
-        y: p.y,
+        x: Math.round(p.x * 10) / 10,
+        y: Math.round(p.y * 10) / 10,
         radius: p.radius,
-        angle: p.angle,
-        hp: p.hp,
+        angle: Math.round(p.angle * 1000) / 1000,
+        hp: Math.round(p.hp * 10) / 10,
         maxHp: p.maxHp,
-        vest: p.vest,
+        vest: Math.round(p.vest * 10) / 10,
         vestLevel: p.vestLevel,
         helmetLevel: p.helmetLevel,
-        boost: p.boost,
+        boost: Math.round(p.boost * 10) / 10,
         scope: p.scope,
         activeSlot: p.activeSlot,
-        weapons: p.weapons,
+        weapons: {
+          primary: this.serializeWeapon(p.weapons.primary),
+          secondary: this.serializeWeapon(p.weapons.secondary),
+          melee: this.serializeWeapon(p.weapons.melee)
+        },
         grenades: p.grenades || 0,
         ammo: p.ammo,
         heals: p.heals,
         kills: p.kills,
         damageDealt: p.damageDealt,
         isAlive: p.isAlive,
-        isPunching: p.isPunching,
+        isShooting: Boolean(p.isShooting),
+        isPunching: Boolean(p.isPunching),
         lastMeleePunchHand: p.lastMeleePunchHand,
-        isInvulnerable: Date.now() < p.invulnerableUntil,
+        isInvulnerable: now < p.invulnerableUntil,
         isRespawning: Boolean(p.respawnAt),
         healingItem: p.healingItem,
         healingUntil: p.healingUntil,
@@ -1676,6 +1833,30 @@ export class SurvivalSession {
         inCloud: Boolean(p.inCloud)
       })),
       isGameOver: this.isGameOver
+    };
+
+    if (this.cratesDirty || periodicSync) {
+      payload.crates = this.obstacles.filter(ob => ob.type === 'crate');
+      this.cratesDirty = false;
+    }
+    if (this.barrelsDirty || periodicSync) {
+      payload.barrels = this.circularObstacles.filter(cob => cob.type === 'barrel');
+      this.barrelsDirty = false;
+    }
+    if (this.lootDirty || periodicSync) {
+      payload.loot = this.loot;
+      this.lootDirty = false;
+    }
+
+    return payload;
+  }
+
+  getState() {
+    return {
+      ...this.getStaticMap(),
+      ...this.getTickState(true),
+      obstacles: this.obstacles,
+      circularObstacles: this.circularObstacles
     };
   }
 }

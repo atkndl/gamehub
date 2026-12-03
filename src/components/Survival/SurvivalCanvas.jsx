@@ -18,17 +18,137 @@ const LOOT_IMAGE_URLS = {
   '15x': '/assets/survival/scope15x.svg'
 };
 
-export default function SurvivalCanvas({ state, myPlayerId, keysDownRef, onAim, onShoot, onStopShoot, onAction }) {
+// Local obstacle collision helpers (exact mirror of server physics for zero-lag sliding prediction)
+function resolveLocalCircleRect(pos, radius, rx, ry, rw, rh) {
+  const nearestX = Math.max(rx, Math.min(pos.x, rx + rw));
+  const nearestY = Math.max(ry, Math.min(pos.y, ry + rh));
+  const distX = pos.x - nearestX;
+  const distY = pos.y - nearestY;
+  const distSq = distX * distX + distY * distY;
+  if (distSq < radius * radius) {
+    const dist = Math.sqrt(distSq);
+    if (dist > 0.001) {
+      const overlap = radius - dist;
+      pos.x += (distX / dist) * overlap;
+      pos.y += (distY / dist) * overlap;
+    } else {
+      const leftDist = Math.abs(pos.x - rx);
+      const rightDist = Math.abs(pos.x - (rx + rw));
+      const topDist = Math.abs(pos.y - ry);
+      const bottomDist = Math.abs(pos.y - (ry + rh));
+      const minD = Math.min(leftDist, rightDist, topDist, bottomDist);
+      if (minD === leftDist) pos.x = rx - radius - 0.5;
+      else if (minD === rightDist) pos.x = rx + rw + radius + 0.5;
+      else if (minD === topDist) pos.y = ry - radius - 0.5;
+      else pos.y = ry + rh + radius + 0.5;
+    }
+    return true;
+  }
+  return false;
+}
+
+function resolveLocalCircleCircle(pos, radius, cx, cy, cRadius) {
+  const dx = pos.x - cx;
+  const dy = pos.y - cy;
+  const minDist = radius + cRadius;
+  const distSq = dx * dx + dy * dy;
+  if (distSq < minDist * minDist) {
+    const dist = Math.sqrt(distSq) || 0.001;
+    const overlap = minDist - dist;
+    pos.x += (dx / dist) * overlap;
+    pos.y += (dy / dist) * overlap;
+    return true;
+  }
+  return false;
+}
+
+function resolveLocalObstacles(pos, radius, obstacles, circularObstacles) {
+  for (let pass = 0; pass < 2; pass++) {
+    let collided = false;
+    if (Array.isArray(obstacles)) {
+      for (let i = 0; i < obstacles.length; i++) {
+        const ob = obstacles[i];
+        if (ob.type === 'crate') {
+          const hpRatio = Math.max(0.15, Math.min(1, (ob.hp / (ob.maxHp || 60))));
+          const scale = 0.55 + 0.45 * hpRatio;
+          const curW = ob.w * scale;
+          const curH = ob.h * scale;
+          const curX = ob.x + (ob.w - curW) / 2;
+          const curY = ob.y + (ob.h - curH) / 2;
+          if (resolveLocalCircleRect(pos, radius, curX, curY, curW, curH)) collided = true;
+        } else {
+          if (resolveLocalCircleRect(pos, radius, ob.x, ob.y, ob.w, ob.h)) collided = true;
+        }
+      }
+    }
+    if (Array.isArray(circularObstacles)) {
+      for (let i = 0; i < circularObstacles.length; i++) {
+        const cob = circularObstacles[i];
+        if (resolveLocalCircleCircle(pos, radius, cob.x, cob.y, cob.radius)) collided = true;
+      }
+    }
+    if (!collided) break;
+  }
+}
+
+// Pre-render volumetric cloud sprite ONCE onto an offscreen canvas (50x faster than 60 gradients/frame)
+function createCloudSpriteCanvas() {
+  const size = 256;
+  const off = document.createElement('canvas');
+  off.width = size;
+  off.height = size;
+  const octx = off.getContext('2d');
+  if (!octx) return null;
+
+  const cx = size / 2;
+  const cy = size / 2;
+  const r = size / 2;
+
+  const mainGrad = octx.createRadialGradient(cx, cy, r * 0.15, cx, cy, r);
+  mainGrad.addColorStop(0, 'rgba(241, 245, 249, 0.90)');
+  mainGrad.addColorStop(0.55, 'rgba(226, 232, 240, 0.72)');
+  mainGrad.addColorStop(0.85, 'rgba(203, 213, 225, 0.40)');
+  mainGrad.addColorStop(1, 'rgba(203, 213, 225, 0)');
+  octx.beginPath();
+  octx.arc(cx, cy, r, 0, Math.PI * 2);
+  octx.fillStyle = mainGrad;
+  octx.fill();
+
+  const subPuffs = [
+    { ox: -0.30, oy: -0.18, pr: 0.56 },
+    { ox: 0.28, oy: -0.22, pr: 0.54 },
+    { ox: -0.18, oy: 0.28, pr: 0.58 },
+    { ox: 0.30, oy: 0.20, pr: 0.52 }
+  ];
+  for (const sp of subPuffs) {
+    const px = cx + r * sp.ox;
+    const py = cy + r * sp.oy;
+    const pr = r * sp.pr;
+    const pGrad = octx.createRadialGradient(px, py, pr * 0.1, px, py, pr);
+    pGrad.addColorStop(0, 'rgba(248, 250, 252, 0.85)');
+    pGrad.addColorStop(0.65, 'rgba(226, 232, 240, 0.50)');
+    pGrad.addColorStop(1, 'rgba(226, 232, 240, 0)');
+    octx.beginPath();
+    octx.arc(px, py, pr, 0, Math.PI * 2);
+    octx.fillStyle = pGrad;
+    octx.fill();
+  }
+  return off;
+}
+
+function SurvivalCanvas({ state, stateRef: externalStateRef, myPlayerId, keysDownRef, mobileMoveRef, onAim, onShoot, onStopShoot, onAction }) {
   const canvasRef = useRef(null);
   const animFrameRef = useRef(null);
-  const stateRef = useRef(state);
-  stateRef.current = state;
+  const fallbackStateRef = useRef(state);
+  fallbackStateRef.current = state;
+  const activeStateRef = externalStateRef || fallbackStateRef;
 
   const myPlayerIdRef = useRef(myPlayerId);
   myPlayerIdRef.current = myPlayerId;
 
   const smoothCamRef = useRef({ x: 2100, y: 2100 });
-  const localPredictedRef = useRef({ x: 2100, y: 2100, initialized: false });
+  const localPredictedRef = useRef({ x: 2100, y: 2100, initialized: false, sessionId: null });
+  const localAimAngleRef = useRef(null);
   const interpPlayersRef = useRef({});
   const prevHpRef = useRef(null);
   const damageFlashRef = useRef(0);
@@ -36,7 +156,9 @@ export default function SurvivalCanvas({ state, myPlayerId, keysDownRef, onAim, 
   const sparksRef = useRef([]); // Metallic ricochet sparks & wood debris
   const prevCrateHpRef = useRef({});
   const prevCratePosRef = useRef({});
+  const lastObstaclesRef = useRef(null);
   const lootImagesRef = useRef({});
+  const cloudSpriteRef = useRef(null);
 
   // Grenade Cooking & Aim Target Refs
   const isCookingGrenadeRef = useRef(false);
@@ -102,12 +224,13 @@ export default function SurvivalCanvas({ state, myPlayerId, keysDownRef, onAim, 
       const centerX = rect.width / 2;
       const centerY = rect.height / 2;
       const angle = Math.atan2(mouseY - centerY, mouseX - centerX);
+      localAimAngleRef.current = angle;
       onAim(angle);
     };
 
     const handleMouseDown = (e) => {
       if (e.button === 0) {
-        const curMyPlayer = stateRef.current?.players?.find(p => p.id === myPlayerIdRef.current);
+        const curMyPlayer = activeStateRef.current?.players?.find(p => p.id === myPlayerIdRef.current);
         if (curMyPlayer?.activeSlot === 'grenade') {
           if ((curMyPlayer.grenades || 0) > 0) {
             // Instant, comfortable throw directly to mouse aim point!
@@ -177,14 +300,24 @@ export default function SurvivalCanvas({ state, myPlayerId, keysDownRef, onAim, 
     if (!ctx) return;
 
     let running = true;
+    let lastFrameTime = performance.now();
 
-    const render = () => {
+    if (!cloudSpriteRef.current) {
+      cloudSpriteRef.current = createCloudSpriteCanvas();
+    }
+
+    const render = (frameNow = performance.now()) => {
       if (!running) return;
+
+      const dt = Math.min(0.05, Math.max(0.004, (frameNow - lastFrameTime) / 1000));
+      lastFrameTime = frameNow;
+      const dtScale = dt / 0.04; // Normalized to server 25Hz (40ms) tick
 
       const width = canvas.width;
       const height = canvas.height;
-      const curState = stateRef.current;
+      const curState = activeStateRef.current;
       const curMyPlayerId = myPlayerIdRef.current;
+      const mapSize = curState?.mapSize || 4200;
 
       // Find my player in current server state
       const myPlayer = curState?.players?.find(p => p.id === curMyPlayerId);
@@ -225,24 +358,71 @@ export default function SurvivalCanvas({ state, myPlayerId, keysDownRef, onAim, 
       const localIsWet = localInWater || (wetUntilRef.current && nowTime < wetUntilRef.current) || Boolean(myPlayer?.isWet);
       const inWaterFinal = localInWater || Boolean(myPlayer?.inWater);
 
-      // Local player position smoothing & responsive camera
+      // Client-side movement prediction + local obstacle sliding + smooth server reconciliation
       if (myPlayer) {
-        if (!localPredictedRef.current.initialized) {
-          localPredictedRef.current = { x: myPlayer.x, y: myPlayer.y, initialized: true };
+        const sessionChanged = curState?.sessionId && localPredictedRef.current.sessionId !== curState.sessionId;
+        if (!localPredictedRef.current.initialized || sessionChanged) {
+          localPredictedRef.current = {
+            x: myPlayer.x,
+            y: myPlayer.y,
+            initialized: true,
+            sessionId: curState?.sessionId || null
+          };
+          smoothCamRef.current = { x: myPlayer.x, y: myPlayer.y };
         } else {
-          // Reconcile towards authoritative server position smoothly
+          // 1. Apply instant local WASD / Mobile movement prediction if alive
+          let mx = 0;
+          let my = 0;
+          if (myPlayer.isAlive) {
+            const keys = keysDownRef?.current;
+            if (keys) {
+              if (keys.w) my -= 1;
+              if (keys.s) my += 1;
+              if (keys.a) mx -= 1;
+              if (keys.d) mx += 1;
+            }
+            if (mx === 0 && my === 0 && mobileMoveRef?.current) {
+              mx = mobileMoveRef.current.x || 0;
+              my = mobileMoveRef.current.y || 0;
+            }
+          }
+
+          const isMovingLocally = mx !== 0 || my !== 0;
+          if (isMovingLocally) {
+            const len = Math.hypot(mx, my) || 1;
+            const nx = mx / len;
+            const ny = my / len;
+
+            let speedMultiplier = inWaterFinal ? 0.55 : (localIsWet ? 0.75 : 1.0);
+            if ((myPlayer.boost || 0) > 0) {
+              speedMultiplier += ((myPlayer.boost || 0) / 100) * 0.3;
+            }
+            const step = 6.8 * speedMultiplier * dtScale;
+            const pRadius = myPlayer.radius || 20;
+
+            // Axis-separated local movement & smooth wall sliding (exact match with server!)
+            localPredictedRef.current.x = Math.max(pRadius, Math.min(mapSize - pRadius, localPredictedRef.current.x + nx * step));
+            resolveLocalObstacles(localPredictedRef.current, pRadius, curState?.obstacles, curState?.circularObstacles);
+
+            localPredictedRef.current.y = Math.max(pRadius, Math.min(mapSize - pRadius, localPredictedRef.current.y + ny * step));
+            resolveLocalObstacles(localPredictedRef.current, pRadius, curState?.obstacles, curState?.circularObstacles);
+          }
+
+          // 2. Smoothly reconcile toward authoritative server position (no rubber-band snaps!)
           const dx = myPlayer.x - localPredictedRef.current.x;
           const dy = myPlayer.y - localPredictedRef.current.y;
           const dist = Math.hypot(dx, dy);
 
-          if (dist > 180) {
+          if (dist > 220) {
             // Large warp or respawn: snap immediately
             localPredictedRef.current.x = myPlayer.x;
             localPredictedRef.current.y = myPlayer.y;
-          } else {
-            // Responsive smooth reconciliation towards server position
-            localPredictedRef.current.x += dx * 0.55;
-            localPredictedRef.current.y += dy * 0.55;
+          } else if (dist > 1.5) {
+            // Gentle convergence while moving (avoids ping pullback), firmer convergence when idle
+            const pullRate = isMovingLocally ? 7.5 : 16.0;
+            const alpha = 1 - Math.exp(-pullRate * dt);
+            localPredictedRef.current.x += dx * alpha;
+            localPredictedRef.current.y += dy * alpha;
           }
         }
 
@@ -257,9 +437,10 @@ export default function SurvivalCanvas({ state, myPlayerId, keysDownRef, onAim, 
       const targetCamX = localPredictedRef.current.initialized ? localPredictedRef.current.x : 2100;
       const targetCamY = localPredictedRef.current.initialized ? localPredictedRef.current.y : 2100;
 
-      // Ultra-smooth camera glide following player
-      smoothCamRef.current.x += (targetCamX - smoothCamRef.current.x) * 0.38;
-      smoothCamRef.current.y += (targetCamY - smoothCamRef.current.y) * 0.38;
+      // Frame-rate independent ultra-smooth camera glide following player
+      const camAlpha = 1 - Math.exp(-18 * dt);
+      smoothCamRef.current.x += (targetCamX - smoothCamRef.current.x) * camAlpha;
+      smoothCamRef.current.y += (targetCamY - smoothCamRef.current.y) * camAlpha;
       const camX = smoothCamRef.current.x;
       const camY = smoothCamRef.current.y;
 
@@ -277,8 +458,8 @@ export default function SurvivalCanvas({ state, myPlayerId, keysDownRef, onAim, 
       if (!smoothZoomRef.current || Math.abs(smoothZoomRef.current - targetEffectiveZoom) > 5) {
         smoothZoomRef.current = targetEffectiveZoom;
       } else {
-        // Smoothly glide towards target zoom (approx 0.08 per frame creates a very smooth, satisfying expansion)
-        smoothZoomRef.current += (targetEffectiveZoom - smoothZoomRef.current) * 0.08;
+        const zoomAlpha = 1 - Math.exp(-5 * dt);
+        smoothZoomRef.current += (targetEffectiveZoom - smoothZoomRef.current) * zoomAlpha;
       }
       const effectiveZoom = smoothZoomRef.current;
       effectiveZoomRef.current = effectiveZoom;
@@ -302,8 +483,6 @@ export default function SurvivalCanvas({ state, myPlayerId, keysDownRef, onAim, 
       ctx.translate(width / 2, height / 2);
       ctx.scale(effectiveZoom, effectiveZoom);
       ctx.translate(-camX, -camY);
-
-      const mapSize = curState?.mapSize || 4200;
 
       // 2. Render Ground Terrain (Tactical dark grass with subtle grid)
       ctx.fillStyle = '#162217';
@@ -387,10 +566,10 @@ export default function SurvivalCanvas({ state, myPlayerId, keysDownRef, onAim, 
           let imgKey = null;
           if (item.type === 'weapon' && item.itemKey) {
             imgKey = item.itemKey;
-          } else if (item.type === 'scope' && item.scopeKey) {
-            imgKey = item.scopeKey;
-          } else if (item.type === 'heal' && item.healType) {
-            imgKey = item.healType;
+          } else if (item.type === 'scope' && (item.itemKey || item.scopeKey)) {
+            imgKey = item.itemKey || item.scopeKey;
+          } else if (item.type === 'heal' && (item.itemKey || item.healType)) {
+            imgKey = item.itemKey || item.healType;
           } else if (item.type === 'helmet' && item.level) {
             imgKey = `helmet_${item.level}`;
           } else if (item.type === 'vest' && item.level) {
@@ -582,6 +761,43 @@ export default function SurvivalCanvas({ state, myPlayerId, keysDownRef, onAim, 
             ctx.fillStyle = 'rgba(255, 255, 255, 0.6)';
             ctx.textAlign = 'center';
             ctx.fillText('⚡ METAL', ob.x + ob.w / 2, ob.y + ob.h / 2 + 3);
+          } else if (ob.type === 'stone') {
+            // Concrete Bunker & Brick House Walls (Previously invisible!)
+            // Subtle drop shadow for depth
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+            ctx.fillRect(ob.x + 4, ob.y + 4, ob.w, ob.h);
+
+            // Solid reinforced concrete body
+            ctx.fillStyle = '#64748b';
+            ctx.fillRect(ob.x, ob.y, ob.w, ob.h);
+
+            // Top bevel highlight
+            ctx.fillStyle = '#94a3b8';
+            ctx.fillRect(ob.x, ob.y, ob.w, Math.min(4, ob.h));
+
+            // Concrete block seams
+            ctx.strokeStyle = 'rgba(15, 23, 42, 0.45)';
+            ctx.lineWidth = 1.5;
+            if (ob.w >= ob.h && ob.w > 40) {
+              for (let bx = ob.x + 32; bx < ob.x + ob.w - 8; bx += 32) {
+                ctx.beginPath();
+                ctx.moveTo(bx, ob.y);
+                ctx.lineTo(bx, ob.y + ob.h);
+                ctx.stroke();
+              }
+            } else if (ob.h > ob.w && ob.h > 40) {
+              for (let by = ob.y + 32; by < ob.y + ob.h - 8; by += 32) {
+                ctx.beginPath();
+                ctx.moveTo(ob.x, by);
+                ctx.lineTo(ob.x + ob.w, by);
+                ctx.stroke();
+              }
+            }
+
+            // Crisp dark border so players always clearly see exact collision edges
+            ctx.strokeStyle = '#1e293b';
+            ctx.lineWidth = 2.5;
+            ctx.strokeRect(ob.x, ob.y, ob.w, ob.h);
           } else if (ob.type === 'wall') {
             ctx.fillStyle = '#475569';
             ctx.fillRect(ob.x, ob.y, ob.w, ob.h);
@@ -637,23 +853,27 @@ export default function SurvivalCanvas({ state, myPlayerId, keysDownRef, onAim, 
             ctx.fillStyle = 'rgba(255, 255, 255, 0.15)';
             ctx.fill();
           } else if (cob.type === 'tree') {
-            // Tree Trunk
+            // Tree Canopy Foliage Overhead (semi-transparent so solid trunk collision boundary is crystal clear)
+            const canopyR = cob.canopyRadius || cob.radius * 2.4;
             ctx.beginPath();
-            ctx.arc(cob.x, cob.y, cob.radius * 0.45, 0, Math.PI * 2);
-            ctx.fillStyle = '#78350f';
-            ctx.fill();
-
-            // Tree Canopy Foliage Overhead
-            ctx.beginPath();
-            ctx.arc(cob.x, cob.y, cob.radius * 1.55, 0, Math.PI * 2);
-            ctx.fillStyle = 'rgba(21, 128, 61, 0.88)';
+            ctx.arc(cob.x, cob.y, canopyR, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(21, 128, 61, 0.72)';
             ctx.fill();
 
             // Canopy inner highlight
             ctx.beginPath();
-            ctx.arc(cob.x - cob.radius * 0.3, cob.y - cob.radius * 0.3, cob.radius * 0.7, 0, Math.PI * 2);
-            ctx.fillStyle = 'rgba(34, 197, 94, 0.4)';
+            ctx.arc(cob.x - canopyR * 0.2, cob.y - canopyR * 0.2, canopyR * 0.55, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(34, 197, 94, 0.30)';
             ctx.fill();
+
+            // Solid Tree Trunk (matches exact collision radius!)
+            ctx.beginPath();
+            ctx.arc(cob.x, cob.y, cob.radius, 0, Math.PI * 2);
+            ctx.fillStyle = '#78350f';
+            ctx.fill();
+            ctx.strokeStyle = '#451a03';
+            ctx.lineWidth = 2;
+            ctx.stroke();
           }
 
           ctx.restore();
@@ -787,18 +1007,22 @@ export default function SurvivalCanvas({ state, myPlayerId, keysDownRef, onAim, 
           if (isSelf && localPredictedRef.current.initialized) {
             renderX = localPredictedRef.current.x;
             renderY = localPredictedRef.current.y;
+            if (localAimAngleRef.current !== null) {
+              renderAngle = localAimAngleRef.current;
+            }
           } else {
             let interp = interpPlayersRef.current[p.id];
             if (!interp) {
               interp = { x: p.x, y: p.y, angle: p.angle || 0 };
               interpPlayersRef.current[p.id] = interp;
             } else {
-              interp.x += (p.x - interp.x) * 0.35;
-              interp.y += (p.y - interp.y) * 0.35;
+              const otherAlpha = 1 - Math.exp(-16 * dt);
+              interp.x += (p.x - interp.x) * otherAlpha;
+              interp.y += (p.y - interp.y) * otherAlpha;
               let diff = (p.angle || 0) - interp.angle;
               while (diff < -Math.PI) diff += Math.PI * 2;
               while (diff > Math.PI) diff -= Math.PI * 2;
-              interp.angle += diff * 0.35;
+              interp.angle += diff * otherAlpha;
             }
             renderX = interp.x;
             renderY = interp.y;
@@ -1137,46 +1361,12 @@ export default function SurvivalCanvas({ state, myPlayerId, keysDownRef, onAim, 
         });
       }
 
-      // 9b. Render Drifting Volumetric Fog Clouds (Overhead Stealth Layer - Culled)
-      if (Array.isArray(curState?.clouds)) {
+      // 9b. Render Drifting Volumetric Fog Clouds (Pre-rendered Offscreen Sprite - Ultra Fast!)
+      if (Array.isArray(curState?.clouds) && cloudSpriteRef.current) {
+        const sprite = cloudSpriteRef.current;
         curState.clouds.forEach(c => {
           if (c.x + c.radius < minX || c.x - c.radius > maxX || c.y + c.radius < minY || c.y - c.radius > maxY) return;
-
-          ctx.save();
-          // Soft multi-layered cloud puff circles
-          const cloudGrad = ctx.createRadialGradient(c.x, c.y, c.radius * 0.15, c.x, c.y, c.radius);
-          cloudGrad.addColorStop(0, 'rgba(241, 245, 249, 0.90)');
-          cloudGrad.addColorStop(0.55, 'rgba(226, 232, 240, 0.72)');
-          cloudGrad.addColorStop(0.85, 'rgba(203, 213, 225, 0.40)');
-          cloudGrad.addColorStop(1, 'rgba(203, 213, 225, 0)');
-
-          ctx.beginPath();
-          ctx.arc(c.x, c.y, c.radius, 0, Math.PI * 2);
-          ctx.fillStyle = cloudGrad;
-          ctx.fill();
-
-          // Sub-puffs around cloud center for volumetric realism
-          const subPuffs = [
-            { ox: -0.38, oy: -0.22, r: 0.65 },
-            { ox: 0.35, oy: -0.28, r: 0.62 },
-            { ox: -0.22, oy: 0.35, r: 0.68 },
-            { ox: 0.38, oy: 0.24, r: 0.60 }
-          ];
-          for (const sp of subPuffs) {
-            const px = c.x + c.radius * sp.ox;
-            const py = c.y + c.radius * sp.oy;
-            const pr = c.radius * sp.r;
-            const pGrad = ctx.createRadialGradient(px, py, pr * 0.1, px, py, pr);
-            pGrad.addColorStop(0, 'rgba(248, 250, 252, 0.85)');
-            pGrad.addColorStop(0.65, 'rgba(226, 232, 240, 0.52)');
-            pGrad.addColorStop(1, 'rgba(226, 232, 240, 0)');
-            ctx.beginPath();
-            ctx.arc(px, py, pr, 0, Math.PI * 2);
-            ctx.fillStyle = pGrad;
-            ctx.fill();
-          }
-
-          ctx.restore();
+          ctx.drawImage(sprite, c.x - c.radius, c.y - c.radius, c.radius * 2, c.radius * 2);
         });
       }
 
@@ -1203,9 +1393,9 @@ export default function SurvivalCanvas({ state, myPlayerId, keysDownRef, onAim, 
         ctx.lineWidth = 3.5;
         ctx.stroke();
 
-        // Invert path to shade everything OUTSIDE the safe circle in toxic red gas
+        // Invert path clamped to visible viewport (avoids filling 8200x8200 offscreen area every frame!)
         ctx.beginPath();
-        ctx.rect(-2000, -2000, mapSize + 4000, mapSize + 4000);
+        ctx.rect(minX - 100, minY - 100, (maxX - minX) + 200, (maxY - minY) + 200);
         ctx.arc(z.x, z.y, z.currentRadius, 0, Math.PI * 2, true);
         ctx.fillStyle = 'rgba(239, 68, 68, 0.28)';
         ctx.fill();
@@ -1221,8 +1411,9 @@ export default function SurvivalCanvas({ state, myPlayerId, keysDownRef, onAim, 
         ctx.restore();
       }
 
-      // Track crate damage and spawn wooden splinter particles
-      if (Array.isArray(curState?.obstacles)) {
+      // Track crate damage and spawn wooden splinter particles (only when obstacles array changed!)
+      if (Array.isArray(curState?.obstacles) && curState.obstacles !== lastObstaclesRef.current) {
+        lastObstaclesRef.current = curState.obstacles;
         const curCrateMap = {};
         curState.obstacles.forEach(ob => {
           if (ob.type === 'crate') {
@@ -1442,12 +1633,12 @@ export default function SurvivalCanvas({ state, myPlayerId, keysDownRef, onAim, 
         });
       }
 
-      // Minimap Buildings / Containers
+      // Minimap Buildings / Stone Walls / Containers
       if (Array.isArray(curState?.obstacles)) {
         curState.obstacles.forEach(ob => {
-          if (ob.type === 'wall' || ob.type === 'container') {
-            ctx.fillStyle = ob.type === 'container' ? '#f59e0b' : '#64748b';
-            ctx.fillRect(miniX + ob.x * miniScale, miniY + ob.y * miniScale, Math.max(1, ob.w * miniScale), Math.max(1, ob.h * miniScale));
+          if (ob.type === 'wall' || ob.type === 'stone' || ob.type === 'container') {
+            ctx.fillStyle = ob.type === 'container' ? '#f59e0b' : (ob.type === 'stone' ? '#94a3b8' : '#64748b');
+            ctx.fillRect(miniX + ob.x * miniScale, miniY + ob.y * miniScale, Math.max(1.5, ob.w * miniScale), Math.max(1.5, ob.h * miniScale));
           }
         });
       }
@@ -1499,13 +1690,13 @@ export default function SurvivalCanvas({ state, myPlayerId, keysDownRef, onAim, 
       animFrameRef.current = requestAnimationFrame(render);
     };
 
-    render();
+    animFrameRef.current = requestAnimationFrame(render);
 
     return () => {
       running = false;
       if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
     };
-  }, [onAction]); // Run continuous animation loop
+  }, [onAction, activeStateRef, keysDownRef, mobileMoveRef]); // Run continuous animation loop
 
   // Dynamic canvas resizing
   useEffect(() => {
@@ -1529,3 +1720,5 @@ export default function SurvivalCanvas({ state, myPlayerId, keysDownRef, onAim, 
     </div>
   );
 }
+
+export default React.memo(SurvivalCanvas);

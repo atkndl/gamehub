@@ -12,6 +12,7 @@ export default function SurvivalGame() {
     room,
     player,
     survivalState,
+    survivalStateRef,
     survivalGameOverData,
     sendSurvivalInput,
     returnToLobby,
@@ -23,11 +24,13 @@ export default function SurvivalGame() {
 
   // Local movement vector state
   const keysDownRef = useRef({ w: false, a: false, s: false, d: false });
+  const mobileMoveRef = useRef({ x: 0, y: 0 });
   const aimAngleRef = useRef(0);
   const isShootingRef = useRef(false);
+  const lastSentRef = useRef({ mx: 0, my: 0, angle: 0, isShooting: false, time: 0 });
 
   // Send player input update to server with optional immediate action
-  const sendInputWithAction = useCallback((actionData = null) => {
+  const sendInputWithAction = useCallback((actionData = null, force = false) => {
     const keys = keysDownRef.current;
     let mx = 0;
     let my = 0;
@@ -36,9 +39,36 @@ export default function SurvivalGame() {
     if (keys.a) mx -= 1;
     if (keys.d) mx += 1;
 
+    if (mx === 0 && my === 0 && mobileMoveRef.current) {
+      mx = mobileMoveRef.current.x || 0;
+      my = mobileMoveRef.current.y || 0;
+    }
+
+    const now = Date.now();
+    const last = lastSentRef.current;
+    const angleDiff = Math.abs(aimAngleRef.current - last.angle);
+    const changed =
+      force ||
+      Boolean(actionData) ||
+      mx !== last.mx ||
+      my !== last.my ||
+      isShootingRef.current !== last.isShooting ||
+      angleDiff > 0.015 ||
+      (now - last.time >= 250);
+
+    if (!changed) return;
+
+    lastSentRef.current = {
+      mx,
+      my,
+      angle: aimAngleRef.current,
+      isShooting: isShootingRef.current,
+      time: now
+    };
+
     const payload = {
       movement: { x: mx, y: my },
-      angle: aimAngleRef.current,
+      angle: Math.round(aimAngleRef.current * 1000) / 1000,
       isShooting: isShootingRef.current
     };
 
@@ -49,14 +79,22 @@ export default function SurvivalGame() {
     sendSurvivalInput(payload);
   }, [sendSurvivalInput]);
 
-  const syncInput = useCallback(() => {
-    sendInputWithAction(null);
+  const syncInput = useCallback((force = false) => {
+    sendInputWithAction(null, force);
   }, [sendInputWithAction]);
 
   // Keyboard navigation - strictly layout agnostic using e.code + e.key
   const handleKeyDown = useCallback((e) => {
     // Ignore if typing in chat
     if (['INPUT', 'TEXTAREA'].includes(e.target?.tagName)) return;
+    // Ignore OS key-repeat floods while holding WASD
+    if (e.repeat) {
+      const code = e.code || '';
+      if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(code)) {
+        e.preventDefault();
+      }
+      return;
+    }
 
     const code = e.code || '';
     const key = (e.key || '').toLowerCase();
@@ -73,9 +111,11 @@ export default function SurvivalGame() {
       if (isS) keysDownRef.current.s = true;
       if (isA) keysDownRef.current.a = true;
       if (isD) keysDownRef.current.d = true;
-      syncInput();
+      syncInput(true);
       return;
     }
+
+    const liveState = survivalStateRef?.current;
 
     // Number keys 1, 2, 3 for weapon slots, G for grenade
     if (code === 'Digit1' || code === 'Numpad1' || key === '1') {
@@ -89,7 +129,7 @@ export default function SurvivalGame() {
       sendInputWithAction({ action: 'switch_slot', slot: 'melee' });
     } else if (code === 'KeyG' || key === 'g') {
       e.preventDefault();
-      const myPlayer = survivalState?.players?.find(p => p.id === player?.id);
+      const myPlayer = liveState?.players?.find(p => p.id === player?.id);
       const targetSlot = myPlayer?.activeSlot === 'grenade' ? 'primary' : 'grenade';
       sendInputWithAction({ action: 'switch_slot', slot: targetSlot });
     } else if (code === 'KeyR' || key === 'r') {
@@ -109,7 +149,7 @@ export default function SurvivalGame() {
       sendInputWithAction({ action: 'use_heal', healType: 'soda' });
     } else if (code === 'KeyH' || key === 'h') {
       e.preventDefault();
-      const myPlayer = survivalState?.players?.find(p => p.id === player?.id);
+      const myPlayer = liveState?.players?.find(p => p.id === player?.id);
       if (myPlayer) {
         if (myPlayer.hp < 100 && (myPlayer.heals?.medkit || 0) > 0) {
           sendInputWithAction({ action: 'use_heal', healType: 'medkit' });
@@ -120,11 +160,9 @@ export default function SurvivalGame() {
         }
       }
     }
-  }, [sendInputWithAction, syncInput]);
+  }, [sendInputWithAction, syncInput, survivalStateRef, player?.id]);
 
   const handleKeyUp = useCallback((e) => {
-    if (['INPUT', 'TEXTAREA'].includes(e.target?.tagName)) return;
-
     const code = e.code || '';
     const key = (e.key || '').toLowerCase();
 
@@ -138,31 +176,37 @@ export default function SurvivalGame() {
       if (isS) keysDownRef.current.s = false;
       if (isA) keysDownRef.current.a = false;
       if (isD) keysDownRef.current.d = false;
-      syncInput();
+      syncInput(true);
     }
   }, [syncInput]);
 
-  // Window listeners for keyboard and blur
+  // Window listeners for keyboard, blur & tab visibility (prevents stuck keys!)
   useEffect(() => {
-    const handleBlur = () => {
+    const resetInputs = () => {
       keysDownRef.current = { w: false, a: false, s: false, d: false };
+      mobileMoveRef.current = { x: 0, y: 0 };
       isShootingRef.current = false;
-      syncInput();
+      syncInput(true);
+    };
+    const handleVisibility = () => {
+      if (document.hidden) resetInputs();
     };
 
     window.addEventListener('keydown', handleKeyDown);
     window.addEventListener('keyup', handleKeyUp);
-    window.addEventListener('blur', handleBlur);
+    window.addEventListener('blur', resetInputs);
+    document.addEventListener('visibilitychange', handleVisibility);
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('keyup', handleKeyUp);
-      window.removeEventListener('blur', handleBlur);
+      window.removeEventListener('blur', resetInputs);
+      document.removeEventListener('visibilitychange', handleVisibility);
     };
   }, [handleKeyDown, handleKeyUp, syncInput]);
 
-  // Regular input sync loop (20 times per second)
+  // Smart input sync loop (only sends when state changed or 250ms heartbeat)
   useEffect(() => {
-    const interval = setInterval(syncInput, 50);
+    const interval = setInterval(() => syncInput(false), 45);
     return () => clearInterval(interval);
   }, [syncInput]);
 
@@ -173,29 +217,24 @@ export default function SurvivalGame() {
 
   const handleShoot = useCallback(() => {
     isShootingRef.current = true;
-    syncInput();
+    syncInput(true);
   }, [syncInput]);
 
   const handleStopShoot = useCallback(() => {
     isShootingRef.current = false;
-    syncInput();
+    syncInput(true);
   }, [syncInput]);
 
   // Mobile controls
   const handleMobileMoveChange = useCallback(({ x, y }) => {
-    sendSurvivalInput({
-      movement: { x, y },
-      angle: aimAngleRef.current,
-      isShooting: isShootingRef.current
-    });
-  }, [sendSurvivalInput]);
+    mobileMoveRef.current = { x, y };
+    syncInput(true);
+  }, [syncInput]);
 
   const handleMobileAimChange = useCallback((angle) => {
     aimAngleRef.current = angle;
-    sendSurvivalInput({
-      angle
-    });
-  }, [sendSurvivalInput]);
+    syncInput(false);
+  }, [syncInput]);
 
   // Actions from HUD
   const handleSwitchSlot = useCallback((slot) => {
@@ -230,9 +269,10 @@ export default function SurvivalGame() {
     <div className="fixed inset-0 w-screen h-screen overflow-hidden select-none bg-slate-950 z-10">
       {/* 2D Canvas Engine */}
       <SurvivalCanvas
-        state={survivalState}
+        stateRef={survivalStateRef}
         myPlayerId={player?.id}
         keysDownRef={keysDownRef}
+        mobileMoveRef={mobileMoveRef}
         onAim={handleAim}
         onShoot={handleShoot}
         onStopShoot={handleStopShoot}
@@ -278,7 +318,11 @@ export default function SurvivalGame() {
         ) : (
           <button
             type="button"
-            onClick={() => setIsChatOpen(true)}
+            onClick={() => {
+              keysDownRef.current = { w: false, a: false, s: false, d: false };
+              syncInput(true);
+              setIsChatOpen(true);
+            }}
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900/85 hover:bg-slate-800 border border-slate-700/80 text-xs font-bold text-white backdrop-blur-md shadow-md transition active:scale-95 cursor-pointer"
           >
             <MessageCircle className="w-3.5 h-3.5 text-emerald-400" />

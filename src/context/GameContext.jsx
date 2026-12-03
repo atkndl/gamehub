@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { socket } from '../socket';
 import { sound } from '../utils/sounds';
 
@@ -21,6 +21,23 @@ export function GameProvider({ children }) {
   const [racingState, setRacingState] = useState(null);
   const [racingGameOverData, setRacingGameOverData] = useState(null);
   const [toastMessage, setToastMessage] = useState(null);
+
+  // High-frequency Survival state refs (bypasses 25Hz React full-tree re-renders for Canvas!)
+  const survivalStateRef = useRef(null);
+  const survivalStaticRef = useRef({
+    sessionId: null,
+    staticObstacles: [],
+    staticCircular: [],
+    bushes: [],
+    ponds: [],
+    crates: [],
+    barrels: [],
+    loot: [],
+    mergedObstacles: [],
+    mergedCircular: []
+  });
+  const lastSurvivalHudSyncRef = useRef(0);
+  const lastStaticSyncReqRef = useRef(0);
 
   // Show auto-dismissing toast
   const showToast = useCallback((msg, duration = 3000) => {
@@ -105,6 +122,8 @@ export function GameProvider({ children }) {
       setSnakeState(null);
       setSnakeGameOverData(null);
       setSurvivalState(null);
+      survivalStateRef.current = null;
+      survivalStaticRef.current.sessionId = null;
       setSurvivalGameOverData(null);
       setLiarsBarState(null);
       setRacingState(null);
@@ -144,8 +163,103 @@ export function GameProvider({ children }) {
       showToast('Yılan Arenası Sona Erdi! 🏆', 4000);
     }
 
+    function handleSurvivalStatic(staticData) {
+      if (!staticData) return;
+      const cache = survivalStaticRef.current;
+      cache.sessionId = staticData.sessionId || null;
+      cache.staticObstacles = staticData.staticObstacles || [];
+      cache.staticCircular = staticData.staticCircular || [];
+      cache.bushes = staticData.bushes || [];
+      cache.ponds = staticData.ponds || [];
+      if (Array.isArray(staticData.crates)) cache.crates = staticData.crates;
+      if (Array.isArray(staticData.barrels)) cache.barrels = staticData.barrels;
+      if (Array.isArray(staticData.loot)) cache.loot = staticData.loot;
+      cache.mergedObstacles = [...cache.staticObstacles, ...cache.crates];
+      cache.mergedCircular = [...cache.staticCircular, ...cache.barrels];
+
+      // Immediately refresh current ref & state if already active
+      if (survivalStateRef.current) {
+        const updated = {
+          ...survivalStateRef.current,
+          obstacles: cache.mergedObstacles,
+          circularObstacles: cache.mergedCircular,
+          bushes: cache.bushes,
+          ponds: cache.ponds,
+          loot: cache.loot
+        };
+        survivalStateRef.current = updated;
+        setSurvivalState(updated);
+      }
+    }
+
     function handleSurvivalState(st) {
-      setSurvivalState(st);
+      if (!st) return;
+      const cache = survivalStaticRef.current;
+      const now = Date.now();
+
+      // If static map for this session hasn't arrived yet, request it immediately
+      if (st.sessionId && cache.sessionId !== st.sessionId) {
+        if (now - lastStaticSyncReqRef.current > 800) {
+          lastStaticSyncReqRef.current = now;
+          socket.emit('survival_request_sync');
+        }
+      }
+
+      // Backward compatibility: if server sent full obstacles/bushes/ponds directly, use them
+      if (Array.isArray(st.obstacles)) {
+        cache.mergedObstacles = st.obstacles;
+      } else if (Array.isArray(st.crates)) {
+        cache.crates = st.crates;
+        cache.mergedObstacles = [...cache.staticObstacles, ...cache.crates];
+      }
+
+      if (Array.isArray(st.circularObstacles)) {
+        cache.mergedCircular = st.circularObstacles;
+      } else if (Array.isArray(st.barrels)) {
+        cache.barrels = st.barrels;
+        cache.mergedCircular = [...cache.staticCircular, ...cache.barrels];
+      }
+
+      if (Array.isArray(st.bushes)) cache.bushes = st.bushes;
+      if (Array.isArray(st.ponds)) cache.ponds = st.ponds;
+      if (Array.isArray(st.loot)) cache.loot = st.loot;
+
+      const merged = {
+        ...st,
+        obstacles: cache.mergedObstacles,
+        circularObstacles: cache.mergedCircular,
+        bushes: cache.bushes,
+        ponds: cache.ponds,
+        loot: cache.loot,
+        _receivedAt: now
+      };
+
+      const prevState = survivalStateRef.current;
+      survivalStateRef.current = merged;
+
+      // Throttle React HUD re-renders to ~10Hz (every 95ms), except urgent state changes!
+      let urgent = !prevState || merged.isGameOver || Array.isArray(st.loot);
+      if (!urgent && prevState && socket.id) {
+        const prevMe = prevState.players?.find(p => p.id === socket.id);
+        const curMe = merged.players?.find(p => p.id === socket.id);
+        if (
+          !prevMe || !curMe ||
+          prevMe.isAlive !== curMe.isAlive ||
+          prevMe.activeSlot !== curMe.activeSlot ||
+          prevMe.scope !== curMe.scope ||
+          prevMe.grenades !== curMe.grenades ||
+          Math.floor(prevMe.hp) !== Math.floor(curMe.hp) ||
+          prevMe.weapons?.[prevMe.activeSlot]?.ammo !== curMe.weapons?.[curMe.activeSlot]?.ammo ||
+          prevMe.weapons?.[prevMe.activeSlot]?.isReloading !== curMe.weapons?.[curMe.activeSlot]?.isReloading
+        ) {
+          urgent = true;
+        }
+      }
+
+      if (urgent || (now - lastSurvivalHudSyncRef.current >= 95)) {
+        lastSurvivalHudSyncRef.current = now;
+        setSurvivalState(merged);
+      }
     }
 
     function handleSurvivalEvents(events) {
@@ -214,6 +328,7 @@ export function GameProvider({ children }) {
     socket.on('snake_state', handleSnakeState);
     socket.on('snake_events', handleSnakeEvents);
     socket.on('snake_game_over', handleSnakeGameOver);
+    socket.on('survival_static', handleSurvivalStatic);
     socket.on('survival_state', handleSurvivalState);
     socket.on('survival_events', handleSurvivalEvents);
     socket.on('survival_game_over', handleSurvivalGameOver);
@@ -235,6 +350,7 @@ export function GameProvider({ children }) {
       socket.off('snake_state', handleSnakeState);
       socket.off('snake_events', handleSnakeEvents);
       socket.off('snake_game_over', handleSnakeGameOver);
+      socket.off('survival_static', handleSurvivalStatic);
       socket.off('survival_state', handleSurvivalState);
       socket.off('survival_events', handleSurvivalEvents);
       socket.off('survival_game_over', handleSurvivalGameOver);
@@ -537,6 +653,7 @@ export function GameProvider({ children }) {
         snakeState,
         snakeGameOverData,
         survivalState,
+        survivalStateRef,
         survivalGameOverData,
         liarsBarState,
         racingState,

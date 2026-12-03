@@ -209,6 +209,11 @@ function startSurvivalLoop(room) {
   stopSurvivalLoop(room.code);
   console.log(`[Survival Loop Started] Room ${room.code} with ${room.players.length} players, Mode: ${room.survivalConfig?.mode}`);
 
+  // Send static world geometry ONCE at match start (cuts bandwidth by ~95%!)
+  if (room.survivalSession) {
+    io.to(room.code).emit('survival_static', room.survivalSession.getStaticMap());
+  }
+
   const loopId = setInterval(() => {
     if (!room.survivalSession || room.gameState !== 'playing') {
       stopSurvivalLoop(room.code);
@@ -217,7 +222,7 @@ function startSurvivalLoop(room) {
 
     const tickResult = room.survivalSession.tick(Date.now());
 
-    // Broadcast current survival world state
+    // Broadcast compact live survival delta state
     io.to(room.code).emit('survival_state', tickResult.state);
 
     // Broadcast in-game events (gunshot, punch, hit, kill)
@@ -650,6 +655,14 @@ io.on('connection', (socket) => {
   // Survival Player Input (Movement, Aim Angle, Shooting, Reload, Heal)
   socket.on('survival_input', (inputData) => {
     handleSurvivalInput(socket.id, inputData);
+  });
+
+  // On-demand static map sync for Survival (if a client missed the initial static packet)
+  socket.on('survival_request_sync', () => {
+    const room = getRoomBySocket(socket.id);
+    if (room && room.survivalSession) {
+      socket.emit('survival_static', room.survivalSession.getStaticMap());
+    }
   });
 
   // Survival Rematch

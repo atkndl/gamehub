@@ -18,7 +18,7 @@ const AMMO_CONFIG = {
   '556': { label: '5.56mm', short: '5.56mm', color: '#3b82f6', icon: '🔵' }
 };
 
-export default function SurvivalHUD({
+function SurvivalHUD({
   state,
   myPlayer,
   onSwitchSlot,
@@ -746,3 +746,5 @@ export default function SurvivalHUD({
     </div>
   );
 }
+
+export default React.memo(SurvivalHUD);
