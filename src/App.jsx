@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import { GameProvider, useGame } from './context/GameContext';
+import { VoiceProvider } from './context/VoiceContext';
 import Navbar from './components/Navbar';
 import Home from './components/Home/Home';
 import Lobby from './components/Lobby/Lobby';
@@ -75,7 +76,9 @@ function GameHubApp() {
 export default function App() {
   return (
     <GameProvider>
-      <GameHubApp />
+      <VoiceProvider>
+        <GameHubApp />
+      </VoiceProvider>
     </GameProvider>
   );
 }

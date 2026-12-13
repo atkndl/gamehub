@@ -1,14 +1,16 @@
 import React, { useState } from 'react';
 import { useGame } from '../../context/GameContext';
+import { useVoice } from '../../context/VoiceContext';
 import WordleConfigModal from './WordleConfigModal';
 import SnakeClassModal, { SNAKE_CLASSES } from '../Snake/SnakeClassModal';
 import SurvivalConfigModal from '../Survival/SurvivalConfigModal';
 import RacingConfigModal from '../Racing/RacingConfigModal';
 import LiveChat from '../Common/LiveChat';
-import { Copy, Check, Share2, Play, Users, Crown, Settings2, CheckCircle2, Sparkles, Zap, Flame, Snowflake, Shield } from 'lucide-react';
+import { Copy, Check, Share2, Play, Users, Crown, Settings2, CheckCircle2, Sparkles, Zap, Flame, Snowflake, Shield, Mic, VolumeX } from 'lucide-react';
 
 export default function Lobby() {
   const { room, player, showToast, updateProfile, updateWordleConfig, startWordle, startSnake, startSurvival, startLiarsBar, startRacing, selectGame } = useGame();
+  const { micEnabled, speakerEnabled, peerVoiceStates, speakingPeers } = useVoice();
   const [copied, setCopied] = useState(false);
   const [configModalOpen, setConfigModalOpen] = useState(false);
   const [snakeClassModalOpen, setSnakeClassModalOpen] = useState(false);
@@ -687,7 +689,37 @@ export default function Lobby() {
                     )}
                   </div>
 
-                  <div>
+                  <div className="flex items-center gap-1.5">
+                    {(() => {
+                      const isMe = p.id === player?.id;
+                      const pMic = isMe ? micEnabled : Boolean(peerVoiceStates[p.id]?.micEnabled);
+                      const pSpk = isMe ? speakerEnabled : (peerVoiceStates[p.id]?.speakerEnabled !== false);
+                      const pSpeaking = Boolean(speakingPeers[p.id]);
+                      return (
+                        <>
+                          {pMic && (
+                            <span
+                              title={pSpeaking ? 'Konuşuyor' : 'Mikrofonu açık'}
+                              className={`p-1 rounded-full border transition ${
+                                pSpeaking
+                                  ? 'bg-emerald-500 text-white border-emerald-600 shadow-xs animate-pulse'
+                                  : 'bg-emerald-50 text-emerald-600 border-emerald-200'
+                              }`}
+                            >
+                              <Mic className="w-3 h-3" />
+                            </span>
+                          )}
+                          {!pSpk && (
+                            <span
+                              title="Sesli sohbet sesi kapalı"
+                              className="p-1 rounded-full bg-rose-50 text-rose-500 border border-rose-200"
+                            >
+                              <VolumeX className="w-3 h-3" />
+                            </span>
+                          )}
+                        </>
+                      );
+                    })()}
                     {p.isHost ? (
                       <span className="flex items-center gap-1 text-[10px] font-bold text-amber-700 bg-amber-100 px-1.5 py-0.5 rounded-md">
                         <Crown className="w-3 h-3 text-amber-600" />

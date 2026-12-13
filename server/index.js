@@ -897,12 +897,106 @@ io.on('connection', (socket) => {
     }
   };
 
+  // ==================== VOICE CHAT (WEBRTC SIGNALING) ====================
+  // Stored in-memory per roomCode: Map<socketId, { micEnabled, speakerEnabled }>
+  const getVoiceMap = (roomCode) => {
+    if (!globalThis.__roomVoiceStates) globalThis.__roomVoiceStates = new Map();
+    if (!globalThis.__roomVoiceStates.has(roomCode)) {
+      globalThis.__roomVoiceStates.set(roomCode, new Map());
+    }
+    return globalThis.__roomVoiceStates.get(roomCode);
+  };
+
+  const cleanupVoicePeer = (roomCode, peerId, isRoomEmpty = false) => {
+    if (!globalThis.__roomVoiceStates) return;
+    const vMap = globalThis.__roomVoiceStates.get(roomCode);
+    if (vMap) {
+      vMap.delete(peerId);
+      if (isRoomEmpty || vMap.size === 0) {
+        globalThis.__roomVoiceStates.delete(roomCode);
+      }
+    }
+    io.to(roomCode).emit('voice_peer_left', { peerId });
+  };
+
+  socket.on('voice_join', (initialState = {}) => {
+    const room = getRoomBySocket(socket.id);
+    if (!room) return;
+    const vMap = getVoiceMap(room.code);
+    const peerState = {
+      micEnabled: Boolean(initialState.micEnabled),
+      speakerEnabled: initialState.speakerEnabled !== false
+    };
+    vMap.set(socket.id, peerState);
+
+    // Return all other peers currently in the room (whether or not they joined voice yet)
+    const otherPeers = room.players
+      .map(p => p.id)
+      .filter(id => id !== socket.id);
+
+    const statesObj = {};
+    for (const [pid, st] of vMap.entries()) {
+      statesObj[pid] = st;
+    }
+
+    socket.emit('voice_peers_list', {
+      roomCode: room.code,
+      peers: otherPeers,
+      voiceStates: statesObj
+    });
+
+    // Inform existing room members about this peer
+    socket.to(room.code).emit('voice_peer_joined', {
+      peerId: socket.id,
+      state: peerState
+    });
+  });
+
+  socket.on('voice_state_update', (state = {}) => {
+    const room = getRoomBySocket(socket.id);
+    if (!room) return;
+    const vMap = getVoiceMap(room.code);
+    const prev = vMap.get(socket.id) || { micEnabled: false, speakerEnabled: true };
+    const next = {
+      micEnabled: typeof state.micEnabled === 'boolean' ? state.micEnabled : prev.micEnabled,
+      speakerEnabled: typeof state.speakerEnabled === 'boolean' ? state.speakerEnabled : prev.speakerEnabled
+    };
+    vMap.set(socket.id, next);
+    io.to(room.code).emit('voice_peer_state', {
+      peerId: socket.id,
+      state: next
+    });
+  });
+
+  socket.on('voice_offer', ({ targetId, sdp }) => {
+    const room = getRoomBySocket(socket.id);
+    if (!room || !targetId || !sdp) return;
+    if (!room.players.some(p => p.id === targetId)) return;
+    io.to(targetId).emit('voice_offer', { fromId: socket.id, sdp });
+  });
+
+  socket.on('voice_answer', ({ targetId, sdp }) => {
+    const room = getRoomBySocket(socket.id);
+    if (!room || !targetId || !sdp) return;
+    if (!room.players.some(p => p.id === targetId)) return;
+    io.to(targetId).emit('voice_answer', { fromId: socket.id, sdp });
+  });
+
+  socket.on('voice_ice_candidate', ({ targetId, candidate }) => {
+    const room = getRoomBySocket(socket.id);
+    if (!room || !targetId || !candidate) return;
+    if (!room.players.some(p => p.id === targetId)) return;
+    io.to(targetId).emit('voice_ice_candidate', { fromId: socket.id, candidate });
+  });
+
   // Leave Room
   socket.on('leave_room', () => {
     const result = leaveRoom(socket.id);
     if (result && result.room) {
       socket.leave(result.room.code);
-      if (result.room.players.length === 0) {
+      const isEmpty = result.room.players.length === 0;
+      cleanupVoicePeer(result.room.code, socket.id, isEmpty);
+      if (isEmpty) {
         stopSnakeLoop(result.room.code);
         stopSurvivalLoop(result.room.code);
         stopRacingLoop(result.room.code);
@@ -919,7 +1013,9 @@ io.on('connection', (socket) => {
     console.log(`[Socket] Disconnected: ${socket.id}`);
     const result = leaveRoom(socket.id);
     if (result && result.room) {
-      if (result.room.players.length === 0) {
+      const isEmpty = result.room.players.length === 0;
+      cleanupVoicePeer(result.room.code, socket.id, isEmpty);
+      if (isEmpty) {
         stopSnakeLoop(result.room.code);
         stopSurvivalLoop(result.room.code);
         stopRacingLoop(result.room.code);

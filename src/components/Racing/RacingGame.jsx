@@ -1,10 +1,11 @@
 import React, { useEffect, useCallback, useRef, useState } from 'react';
 import { useGame } from '../../context/GameContext';
+import { useVoice } from '../../context/VoiceContext';
 import RacingCanvas from './RacingCanvas';
 import RacingHUD from './RacingHUD';
 import RacingGameOverModal from './RacingGameOverModal';
 import LiveChat from '../Common/LiveChat';
-import { MessageCircle, X, Volume2, VolumeX, LogOut } from 'lucide-react';
+import { MessageCircle, X, Volume2, VolumeX, LogOut, Mic, MicOff, Headphones } from 'lucide-react';
 
 export default function RacingGame() {
   const {
@@ -16,6 +17,14 @@ export default function RacingGame() {
     returnToLobby,
     leaveRoom
   } = useGame();
+
+  const {
+    micEnabled,
+    speakerEnabled,
+    isSelfSpeaking,
+    toggleMic,
+    toggleSpeaker
+  } = useVoice();
 
   const [isChatOpen, setIsChatOpen] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(true);
@@ -345,12 +354,38 @@ export default function RacingGame() {
         onPitService={handlePitService}
       />
 
-      {/* Floating Controls: Audio toggle & Live Chat toggle */}
+      {/* Floating Controls: Voice Mic, Voice Speaker, Game Audio & Live Chat toggle */}
       <div className="fixed top-4 right-4 z-40 flex items-center gap-2">
+        <button
+          type="button"
+          onClick={toggleMic}
+          className={`w-10 h-10 rounded-2xl backdrop-blur-md border flex items-center justify-center transition cursor-pointer shadow-lg ${
+            micEnabled
+              ? `bg-emerald-500/90 hover:bg-emerald-600 border-emerald-400 text-white ${isSelfSpeaking ? 'ring-2 ring-emerald-300' : ''}`
+              : 'bg-black/60 hover:bg-black/80 border-white/20 text-slate-300'
+          }`}
+          title={micEnabled ? 'Mikrofon Açık — Kapat' : 'Mikrofon Kapalı — Aç'}
+        >
+          {micEnabled ? <Mic className="w-5 h-5" /> : <MicOff className="w-5 h-5" />}
+        </button>
+
+        <button
+          type="button"
+          onClick={toggleSpeaker}
+          className={`w-10 h-10 rounded-2xl backdrop-blur-md border flex items-center justify-center transition cursor-pointer shadow-lg ${
+            speakerEnabled
+              ? 'bg-black/60 hover:bg-black/80 border-white/20 text-sky-400'
+              : 'bg-rose-500/90 hover:bg-rose-600 border-rose-400 text-white'
+          }`}
+          title={speakerEnabled ? 'Sesli Sohbet Hoparlörü Açık — Kapat' : 'Sesli Sohbet Hoparlörü Kapalı — Aç'}
+        >
+          <Headphones className="w-5 h-5" />
+        </button>
+
         <button
           onClick={() => setSoundEnabled(prev => !prev)}
           className="w-10 h-10 rounded-2xl bg-black/60 backdrop-blur-md border border-white/20 text-white flex items-center justify-center hover:bg-black/80 transition cursor-pointer shadow-lg"
-          title={soundEnabled ? 'Sesi Kapat' : 'Sesi Aç'}
+          title={soundEnabled ? 'Oyun Sesini Kapat' : 'Oyun Sesini Aç'}
         >
           {soundEnabled ? <Volume2 className="w-5 h-5 text-amber-400" /> : <VolumeX className="w-5 h-5 text-slate-400" />}
         </button>

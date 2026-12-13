@@ -1,11 +1,12 @@
 import React, { useEffect, useCallback, useRef, useState } from 'react';
 import { useGame } from '../../context/GameContext';
+import { useVoice } from '../../context/VoiceContext';
 import SurvivalCanvas from './SurvivalCanvas';
 import SurvivalHUD from './SurvivalHUD';
 import SurvivalMobileControls from './SurvivalMobileControls';
 import SurvivalGameOverModal from './SurvivalGameOverModal';
 import LiveChat from '../Common/LiveChat';
-import { MessageCircle, X } from 'lucide-react';
+import { MessageCircle, X, Mic, MicOff, Volume2, VolumeX } from 'lucide-react';
 
 export default function SurvivalGame() {
   const {
@@ -18,6 +19,14 @@ export default function SurvivalGame() {
     returnToLobby,
     leaveRoom
   } = useGame();
+
+  const {
+    micEnabled,
+    speakerEnabled,
+    isSelfSpeaking,
+    toggleMic,
+    toggleSpeaker
+  } = useVoice();
 
   const [killfeed, setKillfeed] = useState([]);
   const [isChatOpen, setIsChatOpen] = useState(false);
@@ -301,33 +310,61 @@ export default function SurvivalGame() {
         onPickup={handlePickup}
       />
 
-      {/* Floating Live Chat Drawer (Non-intrusive) */}
+      {/* Floating Live Chat Drawer & Quick Voice Controls (Non-intrusive) */}
       <div className="absolute top-16 left-3 sm:left-5 z-30 pointer-events-auto">
         {isChatOpen ? (
           <div className="w-72 sm:w-80 shadow-2xl relative animate-in fade-in zoom-in-95">
             <button
               type="button"
               onClick={() => setIsChatOpen(false)}
-              className="absolute top-2.5 right-2.5 z-20 p-1 rounded-full bg-slate-200 hover:bg-slate-300 text-slate-700 cursor-pointer transition shadow-xs"
-              title="Kapat"
+              className="absolute -top-2.5 -right-2.5 z-20 p-1.5 rounded-full bg-slate-800 hover:bg-slate-700 text-white border border-slate-600 cursor-pointer transition shadow-lg"
+              title="Sohbeti Kapat"
             >
               <X className="w-3.5 h-3.5" />
             </button>
-            <LiveChat />
+            <LiveChat title="Oda Sohbeti" />
           </div>
         ) : (
-          <button
-            type="button"
-            onClick={() => {
-              keysDownRef.current = { w: false, a: false, s: false, d: false };
-              syncInput(true);
-              setIsChatOpen(true);
-            }}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900/85 hover:bg-slate-800 border border-slate-700/80 text-xs font-bold text-white backdrop-blur-md shadow-md transition active:scale-95 cursor-pointer"
-          >
-            <MessageCircle className="w-3.5 h-3.5 text-emerald-400" />
-            <span>Sohbet</span>
-          </button>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                keysDownRef.current = { w: false, a: false, s: false, d: false };
+                syncInput(true);
+                setIsChatOpen(true);
+              }}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900/85 hover:bg-slate-800 border border-slate-700/80 text-xs font-bold text-white backdrop-blur-md shadow-md transition active:scale-95 cursor-pointer"
+            >
+              <MessageCircle className="w-3.5 h-3.5 text-emerald-400" />
+              <span>Sohbet</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={toggleMic}
+              title={micEnabled ? 'Mikrofon Açık — Kapat' : 'Mikrofon Kapalı — Aç'}
+              className={`p-1.5 rounded-xl border backdrop-blur-md shadow-md transition active:scale-95 cursor-pointer ${
+                micEnabled
+                  ? `bg-emerald-500/90 hover:bg-emerald-600 border-emerald-400 text-white ${isSelfSpeaking ? 'ring-2 ring-emerald-300' : ''}`
+                  : 'bg-slate-900/85 hover:bg-slate-800 border-slate-700/80 text-slate-300'
+              }`}
+            >
+              {micEnabled ? <Mic className="w-3.5 h-3.5" /> : <MicOff className="w-3.5 h-3.5" />}
+            </button>
+
+            <button
+              type="button"
+              onClick={toggleSpeaker}
+              title={speakerEnabled ? 'Sesli Sohbet Sesi Açık — Kapat' : 'Sesli Sohbet Sesi Kapalı — Aç'}
+              className={`p-1.5 rounded-xl border backdrop-blur-md shadow-md transition active:scale-95 cursor-pointer ${
+                speakerEnabled
+                  ? 'bg-slate-900/85 hover:bg-slate-800 border-slate-700/80 text-sky-400'
+                  : 'bg-rose-500/90 hover:bg-rose-600 border-rose-400 text-white'
+              }`}
+            >
+              {speakerEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
+            </button>
+          </div>
         )}
       </div>
 
