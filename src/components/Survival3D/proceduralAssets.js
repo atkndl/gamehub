@@ -351,7 +351,7 @@ export function createSharedAssetLibrary() {
 
     const tex = new THREE.CanvasTexture(canvas);
     tex.colorSpace = THREE.SRGBColorSpace;
-    const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+    const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: true, depthWrite: false });
     labelCache.set(key, { mat, tex });
     return { mat, tex };
   };
@@ -598,7 +598,12 @@ export function createNameplateSprite(name, isSelf) {
 
   draw(1, name);
 
-  const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+  const mat = new THREE.SpriteMaterial({
+    map: tex,
+    transparent: true,
+    depthTest: !isSelf,
+    depthWrite: false
+  });
   const sprite = new THREE.Sprite(mat);
   sprite.scale.set(78, 22, 1);
   sprite.position.set(0, 68, 0);
