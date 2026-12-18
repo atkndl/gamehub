@@ -1,4 +1,4 @@
-import React, { useRef, useEffect } from 'react';
+import React, { useRef, useEffect, useState } from 'react';
 import * as THREE from 'three';
 import {
   createGrassTexture,
@@ -7,8 +7,8 @@ import {
   createContainerTexture,
   createBarrelTexture,
   createFloorTileTexture,
-  createPlayerRig,
-  createLootMesh
+  createSharedAssetLibrary,
+  createPlayerRig
 } from './proceduralAssets';
 
 // Camera height & south offset per scope for smooth cinematic 3D zoom transitions
@@ -105,6 +105,7 @@ function Survival3DCanvas({
   const mountRef = useRef(null);
   const minimapRef = useRef(null);
   const overlayRef = useRef(null);
+  const [webglError, setWebglError] = useState(null);
 
   const myPlayerIdRef = useRef(myPlayerId);
   myPlayerIdRef.current = myPlayerId;
@@ -134,29 +135,63 @@ function Survival3DCanvas({
     const container = mountRef.current;
     if (!container) return;
 
-    // ==================== 1. THREE.JS CORE SETUP ====================
+    // ==================== 1. THREE.JS CORE SETUP (Multi-tier WebGL fallback) ====================
+    let renderer = null;
+    try {
+      renderer = new THREE.WebGLRenderer({
+        antialias: true,
+        powerPreference: 'default',
+        failIfMajorPerformanceCaveat: false
+      });
+    } catch (e1) {
+      try {
+        renderer = new THREE.WebGLRenderer({
+          antialias: false,
+          failIfMajorPerformanceCaveat: false
+        });
+      } catch (e2) {
+        console.error('[Survival3D] WebGL initialization failed:', e1, e2);
+        setWebglError('Tarayıcınızda WebGL / donanım hızlandırma kapalı görünüyor. Tarayıcı ayarlarından "Donanım hızlandırma"yı açabilir veya Survival 2D modunu oynayabilirsiniz.');
+        return;
+      }
+    }
+
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x0b1220);
-    scene.fog = new THREE.FogExp2(0x0b1220, 0.00024);
+    scene.background = new THREE.Color(0x13221a);
+    scene.fog = new THREE.FogExp2(0x13221a, 0.00022);
 
-    const camera = new THREE.PerspectiveCamera(
-      42,
-      window.innerWidth / Math.max(1, window.innerHeight),
-      20,
-      4500
-    );
+    const initW = container.clientWidth || window.innerWidth || 1280;
+    const initH = container.clientHeight || window.innerHeight || 720;
 
-    const renderer = new THREE.WebGLRenderer({
-      antialias: true,
-      powerPreference: 'high-performance'
-    });
+    const camera = new THREE.PerspectiveCamera(42, initW / Math.max(1, initH), 20, 4500);
+    camera.position.set(2100, 540, 2380);
+    camera.lookAt(2100, 12, 2100);
+
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
-    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setSize(initW, initH);
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.12;
+    renderer.toneMappingExposure = 1.15;
+    renderer.domElement.style.position = 'absolute';
+    renderer.domElement.style.inset = '0';
+    renderer.domElement.style.width = '100%';
+    renderer.domElement.style.height = '100%';
+    renderer.domElement.style.display = 'block';
     container.appendChild(renderer.domElement);
+
+    const handleContextLost = (e) => {
+      e.preventDefault();
+      console.warn('[Survival3D] WebGL context lost — waiting for restore');
+    };
+    const handleContextRestored = () => {
+      console.log('[Survival3D] WebGL context restored');
+      setWebglError(null);
+    };
+    renderer.domElement.addEventListener('webglcontextlost', handleContextLost, false);
+    renderer.domElement.addEventListener('webglcontextrestored', handleContextRestored, false);
+
+    const assetLib = createSharedAssetLibrary();
 
     // ==================== 2. LIGHTING (Dynamic Moving Sun Shadow Box) ====================
     const hemiLight = new THREE.HemisphereLight(0xbae6fd, 0x1e293b, 0.92);
@@ -236,6 +271,25 @@ function Survival3DCanvas({
       opacity: 0.86
     });
     const floorMat = new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.85 });
+
+    // Shared 3-tier crate materials (3 materials total instead of 85!)
+    const crateMatFull = new THREE.MeshStandardMaterial({ map: crateTex, roughness: 0.82, color: 0xffffff });
+    const crateMatDamaged = new THREE.MeshStandardMaterial({ map: crateTex, roughness: 0.85, color: 0xc2b2a3 });
+    const crateMatCritical = new THREE.MeshStandardMaterial({ map: crateTex, roughness: 0.9, color: 0x8a7566 });
+
+    // Shared tree canopy materials (4 total instead of 65!)
+    const treeCanopyMats = [
+      new THREE.MeshStandardMaterial({ color: 0x166534, roughness: 0.85, flatShading: true }),
+      new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.85, flatShading: true }),
+      new THREE.MeshStandardMaterial({ color: 0x1e6b3a, roughness: 0.85, flatShading: true })
+    ];
+    const treeCanopyFadedMat = new THREE.MeshStandardMaterial({
+      color: 0x15803d,
+      roughness: 0.85,
+      flatShading: true,
+      transparent: true,
+      opacity: 0.34
+    });
 
     // Shared geometries
     const crateGeo = new THREE.BoxGeometry(1, 1, 1);
@@ -531,31 +585,24 @@ function Survival3DCanvas({
           trunk.receiveShadow = true;
           treeGroup.add(trunk);
 
-          // Multi-tiered stylized pine canopy (dedicated transparent material per tree for proximity fade!)
+          // Multi-tiered stylized pine canopy using shared materials (switches to faded mat when player is near!)
           const canopyR = cob.canopyRadius || 62;
-          const shade = idx % 3 === 0 ? 0x166534 : idx % 3 === 1 ? 0x15803d : 0x1e6b3a;
-          const canopyMat = new THREE.MeshStandardMaterial({
-            color: shade,
-            roughness: 0.85,
-            flatShading: true,
-            transparent: true,
-            opacity: 0.94
-          });
+          const solidMat = treeCanopyMats[idx % treeCanopyMats.length];
 
-          const tier1 = new THREE.Mesh(new THREE.ConeGeometry(canopyR * 0.95, 62, 7), canopyMat);
+          const tier1 = new THREE.Mesh(new THREE.ConeGeometry(canopyR * 0.95, 62, 7), solidMat);
           tier1.position.y = 64;
           tier1.rotation.y = (idx * 1.1) % (Math.PI * 2);
           tier1.castShadow = true;
           treeGroup.add(tier1);
 
-          const tier2 = new THREE.Mesh(new THREE.ConeGeometry(canopyR * 0.72, 54, 7), canopyMat);
+          const tier2 = new THREE.Mesh(new THREE.ConeGeometry(canopyR * 0.72, 54, 7), solidMat);
           tier2.position.y = 94;
           tier2.rotation.y = (idx * 2.3) % (Math.PI * 2);
           tier2.castShadow = true;
           treeGroup.add(tier2);
 
           staticWorldGroup.add(treeGroup);
-          treeEntries.push({ x: cob.x, z: cob.y, mat: canopyMat });
+          treeEntries.push({ x: cob.x, z: cob.y, tier1, tier2, solidMat, isFaded: false });
         } else if (cob.type === 'rock') {
           const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(cob.radius * 1.04, 0), rockMat);
           rock.position.set(cob.x, cob.radius * 0.62, cob.y);
@@ -765,10 +812,25 @@ function Survival3DCanvas({
       }
     };
 
+    // Build base terrain immediately so there is NEVER a blank black frame before server static sync arrives
+    buildStaticWorld({ mapSize: 4200, obstacles: [], circularObstacles: [], bushes: [], ponds: [] });
+
+    // Shared cloud material (1 material for all 12 clouds!)
+    const sharedCloudMat = new THREE.MeshStandardMaterial({
+      color: 0xf1f5f9,
+      roughness: 1,
+      transparent: true,
+      opacity: 0.58,
+      depthWrite: false
+    });
+
+    let reportedLoopError = false;
+
     const animate = (frameNow) => {
       if (!running) return;
       animId = requestAnimationFrame(animate);
 
+      try {
       const dt = Math.min(0.05, Math.max(0.004, (frameNow - lastFrameTime) / 1000));
       lastFrameTime = frameNow;
       const dtScale = dt / 0.04;
@@ -890,12 +952,17 @@ function Survival3DCanvas({
       sunLight.position.set(smoothCamTarget.x + 360, 720, smoothCamTarget.z + 280);
       sunLight.target.position.set(smoothCamTarget.x, 0, smoothCamTarget.z);
 
-      // Fade tree canopies near local player so trees never obscure you
+      // Fade tree canopies near local player using shared faded material (zero extra shader compilations!)
       for (let i = 0; i < treeEntries.length; i++) {
         const tr = treeEntries[i];
         const dSq = (tr.x - localPredicted.x) ** 2 + (tr.z - localPredicted.y) ** 2;
-        const targetOp = dSq < 95 * 95 ? 0.32 : 0.94;
-        tr.mat.opacity += (targetOp - tr.mat.opacity) * Math.min(1, 10 * dt);
+        const shouldFade = dSq < 95 * 95;
+        if (shouldFade !== tr.isFaded) {
+          tr.isFaded = shouldFade;
+          const m = shouldFade ? treeCanopyFadedMat : tr.solidMat;
+          tr.tier1.material = m;
+          tr.tier2.material = m;
+        }
       }
 
       // Animate pond water ripples
@@ -904,7 +971,7 @@ function Survival3DCanvas({
         pondRippleMeshes[i].mesh.scale.set(rippleWave, rippleWave, 1);
       }
 
-      // ---- C. Sync Dynamic Wooden Crates ----
+      // ---- C. Sync Dynamic Wooden Crates (3 shared materials instead of 85!) ----
       const activeCrateIds = new Set();
       (curState.obstacles || []).forEach(ob => {
         if (ob.type !== 'crate') return;
@@ -916,12 +983,11 @@ function Survival3DCanvas({
 
         let entry = crateMap.get(ob.id);
         if (!entry) {
-          const mat = new THREE.MeshStandardMaterial({ map: crateTex, roughness: 0.82 });
-          const mesh = new THREE.Mesh(crateGeo, mat);
+          const mesh = new THREE.Mesh(crateGeo, crateMatFull);
           mesh.castShadow = true;
           mesh.receiveShadow = true;
           dynamicGroup.add(mesh);
-          entry = { mesh, mat, lastHp: ob.hp, x: cx, z: cz };
+          entry = { mesh, lastHp: ob.hp, x: cx, z: cz };
           crateMap.set(ob.id, entry);
         }
 
@@ -932,14 +998,12 @@ function Survival3DCanvas({
         const h = 44 * scale;
         entry.mesh.scale.set(ob.w * scale, h, ob.h * scale);
         entry.mesh.position.set(cx, h / 2, cz);
-        const tint = 0.55 + 0.45 * hpRatio;
-        entry.mat.color.setRGB(tint, tint, tint);
+        entry.mesh.material = hpRatio > 0.7 ? crateMatFull : (hpRatio > 0.35 ? crateMatDamaged : crateMatCritical);
       });
       for (const [id, entry] of crateMap.entries()) {
         if (!activeCrateIds.has(id)) {
           spawnBurst(entry.x, 22, entry.z, 0xd97706, 14, 190);
           dynamicGroup.remove(entry.mesh);
-          entry.mat.dispose();
           crateMap.delete(id);
         }
       }
@@ -973,7 +1037,7 @@ function Survival3DCanvas({
         activeLootIds.add(item.id);
         let entry = lootMap.get(item.id);
         if (!entry) {
-          const created = createLootMesh(item);
+          const created = assetLib.createLootMesh(item);
           created.group.position.set(item.x, 0, item.y);
           dynamicGroup.add(created.group);
           entry = { ...created, x: item.x, z: item.y };
@@ -992,7 +1056,6 @@ function Survival3DCanvas({
       for (const [id, entry] of lootMap.entries()) {
         if (!activeLootIds.has(id)) {
           dynamicGroup.remove(entry.group);
-          entry.labelTex?.dispose();
           lootMap.delete(id);
         }
       }
@@ -1004,7 +1067,7 @@ function Survival3DCanvas({
         const isSelf = p.id === curMyId;
         let entry = playerMap.get(p.id);
         if (!entry) {
-          const rig = createPlayerRig(p, isSelf);
+          const rig = createPlayerRig(p, isSelf, assetLib);
           dynamicGroup.add(rig.root);
           entry = { rig, x: p.x, z: p.y, angle: p.angle || 0 };
           playerMap.set(p.id, entry);
@@ -1247,13 +1310,6 @@ function Survival3DCanvas({
         let cg = cloudMap.get(c.id);
         if (!cg) {
           cg = new THREE.Group();
-          const cMat = new THREE.MeshStandardMaterial({
-            color: 0xf1f5f9,
-            roughness: 1,
-            transparent: true,
-            opacity: 0.62,
-            depthWrite: false
-          });
           const puffs = [
             { x: 0, y: 0, z: 0, r: 0.62 },
             { x: -0.42, y: -4, z: -0.22, r: 0.48 },
@@ -1262,7 +1318,7 @@ function Survival3DCanvas({
             { x: 0.36, y: -4, z: 0.28, r: 0.44 }
           ];
           puffs.forEach(pf => {
-            const m = new THREE.Mesh(new THREE.DodecahedronGeometry(c.radius * pf.r, 1), cMat);
+            const m = new THREE.Mesh(new THREE.DodecahedronGeometry(c.radius * pf.r, 1), sharedCloudMat);
             m.position.set(c.radius * pf.x, pf.y, c.radius * pf.z);
             m.scale.set(1.1, 0.36, 1.1);
             cg.add(m);
@@ -1364,6 +1420,13 @@ function Survival3DCanvas({
       }
 
       renderer.render(scene, camera);
+      } catch (err) {
+        if (!reportedLoopError) {
+          reportedLoopError = true;
+          console.error('[Survival3D] Render frame error:', err);
+          setWebglError(`3D grafik hatası: ${err?.message || 'Bilinmeyen hata'}`);
+        }
+      }
     };
 
     animId = requestAnimationFrame(animate);
@@ -1376,13 +1439,22 @@ function Survival3DCanvas({
       window.removeEventListener('mouseup', handleMouseUp);
       window.removeEventListener('resize', handleResize);
       renderer.domElement.removeEventListener('contextmenu', handleContextMenu);
+      renderer.domElement.removeEventListener('webglcontextlost', handleContextLost);
+      renderer.domElement.removeEventListener('webglcontextrestored', handleContextRestored);
 
       // Dispose GPU resources cleanly
+      assetLib.dispose();
       grassTex.dispose();
       concreteTex.dispose();
       crateTex.dispose();
       barrelTex.dispose();
       floorTex.dispose();
+      crateMatFull.dispose();
+      crateMatDamaged.dispose();
+      crateMatCritical.dispose();
+      treeCanopyMats.forEach(m => m.dispose());
+      treeCanopyFadedMat.dispose();
+      sharedCloudMat.dispose();
       renderer.dispose();
       if (renderer.domElement.parentNode === container) {
         container.removeChild(renderer.domElement);
@@ -1393,7 +1465,18 @@ function Survival3DCanvas({
   return (
     <div className="fixed inset-0 overflow-hidden bg-slate-950 select-none cursor-crosshair">
       {/* Three.js WebGL Mount */}
-      <div ref={mountRef} className="w-full h-full" />
+      <div ref={mountRef} className="relative w-full h-full" />
+
+      {/* Helpful WebGL Error Banner (never leaves a silent black screen) */}
+      {webglError && (
+        <div className="fixed inset-0 z-30 flex items-center justify-center p-6 pointer-events-auto bg-slate-950/85 backdrop-blur-sm">
+          <div className="max-w-md rounded-3xl bg-slate-900 border border-rose-500/40 p-6 text-center shadow-2xl">
+            <div className="text-3xl mb-2">⚠️</div>
+            <h3 className="font-heading font-black text-base text-white mb-2">3D Görüntü Başlatılamadı</h3>
+            <p className="text-xs text-slate-300 leading-relaxed">{webglError}</p>
+          </div>
+        </div>
+      )}
 
       {/* Lightweight GPU-free Vignette Overlay (Damage / Wet / Fog / Gas) */}
       <div
