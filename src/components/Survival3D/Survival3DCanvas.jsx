@@ -16,6 +16,7 @@ import {
   createJumpPadMesh
 } from './proceduralAssets';
 import { survival3DSfx } from './soundEffects';
+import { buildAllLandmarks3D, updateLandmarks3D, disposeLandmarks3D } from './landmarks3D';
 
 // Camera height & south offset per scope for smooth cinematic 3D zoom transitions
 const SCOPE_CAMERA = {
@@ -349,6 +350,7 @@ function Survival3DCanvas({
     let builtSessionId = null;
     let builtObstacleCount = -1;
     let markedReady = false;
+    let landmarkAnimHandles = null;
     const treeEntries = [];
     const pondRippleMeshes = [];
     const jumpPadRings = [];
@@ -582,6 +584,8 @@ function Survival3DCanvas({
 
     // ==================== 6. FAST STYLIZED DIORAMA WORLD BUILDER (WITH BIOMES, ROADS & JUMP PADS) ====================
     const clearStaticWorld = () => {
+      disposeLandmarks3D(landmarkAnimHandles);
+      landmarkAnimHandles = null;
       while (staticWorldGroup.children.length > 0) {
         staticWorldGroup.remove(staticWorldGroup.children[0]);
       }
@@ -635,7 +639,8 @@ function Survival3DCanvas({
         staticWorldGroup.add(mesh);
       });
 
-      // Feature 1: Themed Biomes (Town Square Fountain, Container Ports, Pine Camps with Tents & Campfires!)
+      // Feature 1: Themed Biomes (Town Square, Container Ports, Pine Camps with Tents & Campfires!)
+      const hasTreviLandmark = Boolean((st.landmarks || []).some(l => l.type === 'trevi'));
       (st.biomes || []).forEach((bm, bIdx) => {
         if (bm.type === 'town_square') {
           const plaza = new THREE.Mesh(new THREE.CircleGeometry(bm.radius, 36), cobbleMat);
@@ -644,22 +649,21 @@ function Survival3DCanvas({
           plaza.receiveShadow = true;
           staticWorldGroup.add(plaza);
 
-          // Decorative central fountain ring
-          const rim = new THREE.Mesh(
-            new THREE.TorusGeometry(46, 7, 8, 24),
-            concreteMat
-          );
-          rim.rotation.x = Math.PI / 2;
-          rim.position.set(bm.x, 6, bm.y);
-          staticWorldGroup.add(rim);
+          if (!hasTreviLandmark) {
+            // Simple fountain fallback only when landmarks feature is toggled OFF
+            const rim = new THREE.Mesh(new THREE.TorusGeometry(46, 7, 8, 24), concreteMat);
+            rim.rotation.x = Math.PI / 2;
+            rim.position.set(bm.x, 6, bm.y);
+            staticWorldGroup.add(rim);
 
-          const pool = new THREE.Mesh(
-            new THREE.CircleGeometry(42, 24),
-            new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.35, roughness: 0.15 })
-          );
-          pool.rotation.x = -Math.PI / 2;
-          pool.position.set(bm.x, 3.5, bm.y);
-          staticWorldGroup.add(pool);
+            const pool = new THREE.Mesh(
+              new THREE.CircleGeometry(42, 24),
+              new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.35, roughness: 0.15 })
+            );
+            pool.rotation.x = -Math.PI / 2;
+            pool.position.set(bm.x, 3.5, bm.y);
+            staticWorldGroup.add(pool);
+          }
         } else if (bm.type === 'port') {
           const pad = new THREE.Mesh(new THREE.PlaneGeometry(bm.w, bm.h), asphaltMat);
           pad.rotation.x = -Math.PI / 2;
@@ -696,6 +700,9 @@ function Survival3DCanvas({
         }
       });
 
+      // Iconic World Landmarks: Bosphorus Strait & Bridge, Trevi Fountain, Eiffel Tower, Pyramid, Pisa & Parthenon!
+      landmarkAnimHandles = buildAllLandmarks3D(st, staticWorldGroup);
+
       // Feature 2: Glowing Jump Pads
       (st.jumpPads || []).forEach((pad, idx) => {
         const { group, ring } = createJumpPadMesh();
@@ -723,7 +730,7 @@ function Survival3DCanvas({
 
       // Static Rectangular Obstacles (using shared unitBoxGeo!)
       (st.obstacles || []).forEach(ob => {
-        if (ob.type === 'crate') return;
+        if (ob.type === 'crate' || ob.type === 'landmark_solid') return;
 
         if (ob.type === 'stone') {
           const isBunkerBlock = ob.w >= 70 && ob.h >= 70;
@@ -760,7 +767,7 @@ function Survival3DCanvas({
 
       // Plump Rounded Trees & Mossy Boulders (shared geometries + 1 shadow puff per tree -> 70% faster shadows!)
       (st.circularObstacles || []).forEach((cob, idx) => {
-        if (cob.type === 'barrel') return;
+        if (cob.type === 'barrel' || cob.type === 'landmark_circle') return;
 
         if (cob.type === 'tree') {
           const treeGroup = new THREE.Group();
@@ -1033,6 +1040,35 @@ function Survival3DCanvas({
         mctx.fillRect(rd.x * sc, rd.y * sc, Math.max(1.5, rd.w * sc), Math.max(1.5, rd.h * sc));
       });
 
+      // Bosphorus Strait River & Bridges on Radar
+      (st.rivers || []).forEach(rv => {
+        mctx.fillStyle = '#06b6d4';
+        mctx.fillRect(rv.x * sc, rv.y * sc, Math.max(3, rv.w * sc), rv.h * sc);
+      });
+      (st.bridges || []).forEach(br => {
+        mctx.fillStyle = br.style === 'bosphorus' ? '#f8fafc' : '#b45309';
+        mctx.fillRect(br.x * sc, br.y * sc, Math.max(4, br.w * sc), Math.max(2.5, br.h * sc));
+        if (br.style === 'bosphorus') {
+          mctx.strokeStyle = '#ef4444';
+          mctx.lineWidth = 1;
+          mctx.strokeRect(br.x * sc, br.y * sc, Math.max(4, br.w * sc), Math.max(2.5, br.h * sc));
+        }
+      });
+
+      // Iconic Landmarks subtle golden diamond markers on Radar
+      (st.landmarks || []).forEach(lm => {
+        const lx = lm.x * sc;
+        const ly = lm.y * sc;
+        mctx.fillStyle = lm.type === 'trevi' ? '#38bdf8' : '#fde047';
+        mctx.beginPath();
+        mctx.moveTo(lx, ly - 3.2);
+        mctx.lineTo(lx + 3.2, ly);
+        mctx.lineTo(lx, ly + 3.2);
+        mctx.lineTo(lx - 3.2, ly);
+        mctx.closePath();
+        mctx.fill();
+      });
+
       // Ponds
       (st.ponds || []).forEach(pond => {
         mctx.beginPath();
@@ -1213,6 +1249,20 @@ function Survival3DCanvas({
               }
             }
           }
+          if (!inWater && Array.isArray(curState.rivers) && curState.rivers.length) {
+            const onBridge = (curState.bridges || []).some(
+              br => localPredicted.x >= br.x && localPredicted.x <= br.x + br.w && localPredicted.y >= br.y && localPredicted.y <= br.y + br.h
+            );
+            if (!onBridge) {
+              for (let i = 0; i < curState.rivers.length; i++) {
+                const rv = curState.rivers[i];
+                if (localPredicted.x >= rv.x && localPredicted.x <= rv.x + rv.w && localPredicted.y >= rv.y && localPredicted.y <= rv.y + rv.h) {
+                  inWater = true;
+                  break;
+                }
+              }
+            }
+          }
           if (inWater) wetUntil = nowMs + 4000;
           localIsWet = inWater || Boolean(myPlayer.isWet) || nowMs < wetUntil;
           inWaterFinal = inWater || Boolean(myPlayer.inWater);
@@ -1338,6 +1388,7 @@ function Survival3DCanvas({
           const sc = 0.85 + Math.sin(frameNow * 0.014 + cf.phase) * 0.22;
           cf.mesh.scale.set(1, sc, 1);
         }
+        updateLandmarks3D(landmarkAnimHandles, frameNow, dt);
 
         // Victory Lap Fireworks!
         if (curState.victoryPhase && frameNow - lastVictoryFirework > 380) {
@@ -1467,7 +1518,17 @@ function Survival3DCanvas({
           }
           entry.angle = lerpAngle(entry.angle, sc.angle || 0, 1 - Math.exp(-14 * dt));
           const riderObj = sc.riderId ? curState.players?.find(pl => pl.id === sc.riderId) : null;
-          entry.mesh.position.set(entry.x, riderObj?.z || 0, entry.z);
+          let scBridgeLift = 0;
+          if (Array.isArray(curState.bridges)) {
+            for (let bi = 0; bi < curState.bridges.length; bi++) {
+              const br = curState.bridges[bi];
+              if (entry.x >= br.x && entry.x <= br.x + br.w && entry.z >= br.y && entry.z <= br.y + br.h) {
+                scBridgeLift = br.style === 'bosphorus' ? 10 : 6.5;
+                break;
+              }
+            }
+          }
+          entry.mesh.position.set(entry.x, (riderObj?.z || 0) + scBridgeLift, entry.z);
           entry.mesh.rotation.y = -entry.angle;
         });
         for (const [id, entry] of scooterMap.entries()) {
@@ -1678,7 +1739,17 @@ function Survival3DCanvas({
           }
 
           const rideLift = onScooter ? 10 : 0;
-          rig.root.position.set(entry.x, entry.yHeight + rideLift, entry.z);
+          let bridgeDeckLift = 0;
+          if (Array.isArray(curState.bridges)) {
+            for (let bi = 0; bi < curState.bridges.length; bi++) {
+              const br = curState.bridges[bi];
+              if (entry.x >= br.x && entry.x <= br.x + br.w && entry.z >= br.y && entry.z <= br.y + br.h) {
+                bridgeDeckLift = br.style === 'bosphorus' ? 10 : 6.5;
+                break;
+              }
+            }
+          }
+          rig.root.position.set(entry.x, entry.yHeight + rideLift + bridgeDeckLift, entry.z);
           rig.lowerBodyPivot.rotation.y = -rig.moveAngle;
           rig.upperBodyPivot.rotation.y = onScooter ? -rig.moveAngle : -entry.angle;
 
@@ -2131,6 +2202,7 @@ function Survival3DCanvas({
       renderer.domElement.removeEventListener('webglcontextlost', handleContextLost);
       renderer.domElement.removeEventListener('webglcontextrestored', handleContextRestored);
 
+      disposeLandmarks3D(landmarkAnimHandles);
       assetLib.dispose();
       [grassTex, concreteTex, crateTex, barrelTex, floorTex, cobbleTex, dirtTex, asphaltTex].forEach(t => t.dispose());
       [crateMatFull, crateMatDamaged, crateMatCritical, treeCanopyFadedMat, cloudCoreOpaqueMat, cloudRimOpaqueMat, cloudSelfInsideMat, smokeCoreMat, smokeSelfInsideMat].forEach(m => m.dispose());

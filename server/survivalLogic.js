@@ -18,7 +18,8 @@ export const DEFAULT_SURVIVAL_FEATURES = {
   tacticalGrenades: true, // 5: Sis Bombası + Şok/İtme Bombası
   aiBots: true,           // 6: Akıllı AI Botlar
   bombardment: true,      // 7: Bombardıman Bölgesi Etkinlikleri
-  audioAndEmotes: true    // 8: Web Audio SFX + Tepkiler (Emote) & Şapkalar
+  audioAndEmotes: true,   // 8: Web Audio SFX + Tepkiler (Emote) & Şapkalar
+  landmarks: true         // Dünya İkonları: Boğaz Köprüsü, Trevi Çeşmesi, Eyfel, Piramit, Pisa, Parthenon
 };
 
 export const SURVIVAL_HATS = {
@@ -366,6 +367,9 @@ export class SurvivalSession {
     this.biomes = [];
     this.roads = [];
     this.jumpPads = [];
+    this.landmarks = [];
+    this.rivers = [];
+    this.bridges = [];
     this.scooters = [];
     this.airdrops = [];
     this.smokeClouds = [];
@@ -571,10 +575,18 @@ export class SurvivalSession {
       }
       if (collides) continue;
 
-      // Check water ponds (don't spawn in water)
+      // Check water ponds & Bosphorus Strait (don't spawn in water)
       if (Array.isArray(this.ponds)) {
         for (const pond of this.ponds) {
           if (distance(candX, candY, pond.x, pond.y) < pond.radius + 35) {
+            collides = true;
+            break;
+          }
+        }
+      }
+      if (!collides && Array.isArray(this.rivers)) {
+        for (const rv of this.rivers) {
+          if (candX >= rv.x - 45 && candX <= rv.x + rv.w + 45 && candY >= rv.y && candY <= rv.y + rv.h) {
             collides = true;
             break;
           }
@@ -645,16 +657,65 @@ export class SurvivalSession {
     buildHouseWithDoor('house_mid_north', 2000, 950, 260);
     buildHouseWithDoor('house_mid_south', 2000, 3000, 260);
 
-    // Center Bunker (Large Fortified Outpost)
+    // Center Bunker (Spaced around Piazza di Trevi so Trevi Fountain shines right in the center!)
     const cX = S / 2;
     const cY = S / 2;
+    const bOff = this.features.landmarks ? 215 : 180;
     this.obstacles.push(
-      { id: 'bunker_nw', type: 'stone', x: cX - 180, y: cY - 180, w: 90, h: 90, hp: Infinity },
-      { id: 'bunker_ne', type: 'stone', x: cX + 90, y: cY - 180, w: 90, h: 90, hp: Infinity },
-      { id: 'bunker_sw', type: 'stone', x: cX - 180, y: cY + 90, w: 90, h: 90, hp: Infinity },
-      { id: 'bunker_se', type: 'stone', x: cX + 90, y: cY + 90, w: 90, h: 90, hp: Infinity }
+      { id: 'bunker_nw', type: 'stone', x: cX - bOff, y: cY - bOff, w: 86, h: 86, hp: Infinity },
+      { id: 'bunker_ne', type: 'stone', x: cX + bOff - 86, y: cY - bOff, w: 86, h: 86, hp: Infinity },
+      { id: 'bunker_sw', type: 'stone', x: cX - bOff, y: cY + bOff - 86, w: 86, h: 86, hp: Infinity },
+      { id: 'bunker_se', type: 'stone', x: cX + bOff - 86, y: cY + bOff - 86, w: 86, h: 86, hp: Infinity }
     );
-    reservedZones.push({ x: cX - 240, y: cY - 240, w: 480, h: 480 });
+    reservedZones.push({ x: cX - bOff - 40, y: cY - bOff - 40, w: (bOff + 40) * 2, h: (bOff + 40) * 2 });
+
+    // Iconic World Landmarks & Istanbul Bosphorus Strait (Modular Feature: landmarks)
+    if (this.features.landmarks) {
+      // 1. İstanbul Boğazı (East North-South Strait) + Boğaz Köprüsü + 2 Wooden Crossings
+      this.rivers.push({ id: 'bosphorus_strait', name: 'İstanbul Boğazı', x: 3480, y: 0, w: 180, h: S });
+      this.bridges.push(
+        { id: 'bridge_bosphorus', name: 'İstanbul Boğaz Köprüsü', style: 'bosphorus', x: 3435, y: 2022, w: 270, h: 156 },
+        { id: 'bridge_north', name: 'Kuzey Köprüsü', style: 'wood', x: 3455, y: 1072, w: 230, h: 94 },
+        { id: 'bridge_south', name: 'Güney Köprüsü', style: 'wood', x: 3455, y: 2942, w: 230, h: 94 }
+      );
+      reservedZones.push({ x: 3400, y: 0, w: 340, h: S });
+
+      // 2. Roma Trevi Aşk Çeşmesi (Dead Center of Town Square)
+      this.landmarks.push({ id: 'trevi_fountain', type: 'trevi', name: 'Roma Trevi Aşk Çeşmesi', x: cX, y: cY });
+      this.obstacles.push({ id: 'landmark_trevi_wall', type: 'landmark_solid', x: cX - 72, y: cY - 58, w: 144, h: 36, hp: Infinity });
+
+      // 3. Eyfel Kulesi (Left / West Plaza — walkable under its 4 giant arched legs!)
+      const efX = 580;
+      const efY = 2100;
+      this.landmarks.push({ id: 'eiffel_tower', type: 'eiffel', name: 'Eyfel Kulesi', x: efX, y: efY });
+      [[-62, -62], [34, -62], [-62, 34], [34, 34]].forEach(([dx, dy], idx) => {
+        this.obstacles.push({ id: `landmark_eiffel_leg_${idx}`, type: 'landmark_solid', x: efX + dx, y: efY + dy, w: 28, h: 28, hp: Infinity });
+      });
+      reservedZones.push({ x: efX - 185, y: efY - 185, w: 370, h: 370 });
+
+      // 4. Antik Parthenon Tapınağı (North-West Open Marble Colonnade — walkable between pillars!)
+      const paX = 1480;
+      const paY = 620;
+      this.landmarks.push({ id: 'parthenon', type: 'parthenon', name: 'Antik Parthenon', x: paX, y: paY });
+      [[-76, -46], [0, -46], [76, -46], [-76, 46], [0, 46], [76, 46]].forEach(([dx, dy], idx) => {
+        this.circularObstacles.push({ id: `landmark_parthenon_col_${idx}`, type: 'landmark_circle', x: paX + dx, y: paY + dy, radius: 11, hp: Infinity });
+      });
+      reservedZones.push({ x: paX - 150, y: paY - 130, w: 300, h: 260 });
+
+      // 5. Pisa Eğik Kulesi (North-East Plaza)
+      const piX = 2680;
+      const piY = 620;
+      this.landmarks.push({ id: 'pisa_tower', type: 'pisa', name: 'Pisa Eğik Kulesi', x: piX, y: piY });
+      this.circularObstacles.push({ id: 'landmark_pisa_base', type: 'landmark_circle', x: piX, y: piY, radius: 44, hp: Infinity });
+      reservedZones.push({ x: piX - 140, y: piY - 140, w: 280, h: 280 });
+
+      // 6. Büyük Giza Piramidi (South-West Desert Oasis)
+      const pyX = 1480;
+      const pyY = 3480;
+      this.landmarks.push({ id: 'giza_pyramid', type: 'pyramid', name: 'Büyük Giza Piramidi', x: pyX, y: pyY });
+      this.obstacles.push({ id: 'landmark_pyramid_base', type: 'landmark_solid', x: pyX - 85, y: pyY - 85, w: 170, h: 170, hp: Infinity });
+      reservedZones.push({ x: pyX - 175, y: pyY - 175, w: 350, h: 350 });
+    }
 
     // 3. Shipping Containers (Konteyner Parkı)
     const containerColors = ['#2563eb', '#dc2626', '#d97706', '#16a34a', '#475569'];
@@ -892,9 +953,9 @@ export class SurvivalSession {
         // Main Cross Highways (N-S and W-E)
         { id: 'road_ns', x: 2045, y: 260, w: 110, h: 3680, style: 'cobble' },
         { id: 'road_we', x: 260, y: 2045, w: 3680, h: 110, style: 'cobble' },
-        // Outer Ring Connector Dirt Roads connecting the 4 villages
-        { id: 'road_n', x: 920, y: 1080, w: 2360, h: 78, style: 'dirt' },
-        { id: 'road_s', x: 920, y: 2950, w: 2360, h: 78, style: 'dirt' },
+        // Outer Ring Connector Dirt Roads connecting all 4 villages + Anatolian shore across Bosphorus
+        { id: 'road_n', x: 920, y: 1080, w: 2920, h: 78, style: 'dirt' },
+        { id: 'road_s', x: 920, y: 2950, w: 2920, h: 78, style: 'dirt' },
         { id: 'road_w', x: 920, y: 1080, w: 78, h: 1948, style: 'dirt' },
         { id: 'road_e', x: 3202, y: 1080, w: 78, h: 1948, style: 'dirt' }
       ];
@@ -904,7 +965,7 @@ export class SurvivalSession {
         { id: 'port_w', type: 'port', name: 'Batı Limanı', x: 1360, y: 1410, w: 320, h: 380 },
         { id: 'port_e', type: 'port', name: 'Doğu Limanı', x: 2450, y: 1410, w: 360, h: 380 },
         { id: 'port_s', type: 'port', name: 'Güney Limanı', x: 1740, y: 2350, w: 780, h: 170 },
-        { id: 'camp_ne', type: 'camp', name: 'Çam Kampı', x: 3550, y: 1480, radius: 320 },
+        { id: 'camp_ne', type: 'camp', name: 'Anadolu Çam Kampı', x: 3900, y: 1480, radius: 240 },
         { id: 'camp_sw', type: 'camp', name: 'Güney Kampı', x: 640, y: 2680, radius: 310 }
       ];
     }
@@ -937,7 +998,7 @@ export class SurvivalSession {
         { x: 1520, y: 2100 },
         { x: 2680, y: 2100 },
         { x: 650, y: 1750 },
-        { x: 3560, y: 2350 }
+        { x: 3340, y: 2100 }
       ];
       scooterSpots.forEach((sp, idx) => {
         this.scooters.push({
@@ -1276,9 +1337,22 @@ export class SurvivalSession {
   }
 
   isOnRoad(x, y) {
+    if (this.bridges && this.bridges.length) {
+      for (const br of this.bridges) {
+        if (x >= br.x && x <= br.x + br.w && y >= br.y && y <= br.y + br.h) return true;
+      }
+    }
     if (!this.features.biomesAndRoads || !this.roads.length) return false;
     for (const r of this.roads) {
       if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) return true;
+    }
+    return false;
+  }
+
+  isOnBridge(x, y) {
+    if (!this.bridges || !this.bridges.length) return false;
+    for (const br of this.bridges) {
+      if (x >= br.x && x <= br.x + br.w && y >= br.y && y <= br.y + br.h) return true;
     }
     return false;
   }
@@ -1813,12 +1887,20 @@ export class SurvivalSession {
         p.isPunching = false;
       }
 
-      // Check if player is wading in a water pond (slight slowdown & lingering wetness)
+      // Check if player is wading in a water pond OR Bosphorus Strait (dry when crossing bridges!)
       let inWater = false;
       for (const pond of this.ponds) {
         if (distance(p.x, p.y, pond.x, pond.y) < pond.radius) {
           inWater = true;
           break;
+        }
+      }
+      if (!inWater && this.rivers && this.rivers.length && !this.isOnBridge(p.x, p.y)) {
+        for (const rv of this.rivers) {
+          if (p.x >= rv.x && p.x <= rv.x + rv.w && p.y >= rv.y && p.y <= rv.y + rv.h) {
+            inWater = true;
+            break;
+          }
         }
       }
 
@@ -2581,6 +2663,9 @@ export class SurvivalSession {
       biomes: this.biomes,
       roads: this.roads,
       jumpPads: this.jumpPads,
+      landmarks: this.landmarks,
+      rivers: this.rivers,
+      bridges: this.bridges,
       crates: this.obstacles.filter(ob => ob.type === 'crate'),
       barrels: this.circularObstacles.filter(cob => cob.type === 'barrel'),
       loot: this.loot

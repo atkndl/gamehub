@@ -174,6 +174,9 @@ export function GameProvider({ children }) {
       cache.biomes = staticData.biomes || [];
       cache.roads = staticData.roads || [];
       cache.jumpPads = staticData.jumpPads || [];
+      cache.landmarks = staticData.landmarks || [];
+      cache.rivers = staticData.rivers || [];
+      cache.bridges = staticData.bridges || [];
       if (staticData.features) cache.features = staticData.features;
       if (Array.isArray(staticData.crates)) cache.crates = staticData.crates;
       if (Array.isArray(staticData.barrels)) cache.barrels = staticData.barrels;
@@ -192,6 +195,9 @@ export function GameProvider({ children }) {
           biomes: cache.biomes,
           roads: cache.roads,
           jumpPads: cache.jumpPads,
+          landmarks: cache.landmarks,
+          rivers: cache.rivers,
+          bridges: cache.bridges,
           features: cache.features || survivalStateRef.current.features,
           loot: cache.loot
         };
@@ -241,6 +247,9 @@ export function GameProvider({ children }) {
         biomes: cache.biomes || [],
         roads: cache.roads || [],
         jumpPads: cache.jumpPads || [],
+        landmarks: cache.landmarks || [],
+        rivers: cache.rivers || [],
+        bridges: cache.bridges || [],
         features: st.features || cache.features || null,
         loot: cache.loot,
         _receivedAt: now

@@ -12,7 +12,8 @@ const FEATURE_LIST = [
   { key: 'tacticalGrenades', label: '🌫️ Sis & Şok Bombaları (5)' },
   { key: 'aiBots', label: '🤖 Akıllı AI Botlar (6)' },
   { key: 'bombardment', label: '💣 Bombardıman Etkinliği (7)' },
-  { key: 'audioAndEmotes', label: '🔊 Ses Efektleri, Emote & Şapkalar (8)' }
+  { key: 'audioAndEmotes', label: '🔊 Ses Efektleri, Emote & Şapkalar (8)' },
+  { key: 'landmarks', label: '🏛️ Dünya İkonları (Boğaz, Trevi, Eyfel...)' }
 ];
 
 export default function SurvivalConfigModal({ isOpen, onClose }) {
