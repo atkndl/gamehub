@@ -7,6 +7,14 @@ import * as THREE from 'three';
  * and shared GPU material/texture pools for locked 60 FPS online performance.
  */
 
+// Universal canvas helper
+function makeCanvas(w, h) {
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  return { canvas, ctx: canvas.getContext('2d') };
+}
+
 // Universal rounded-rect helper (works across all browsers without ctx.roundRect)
 function drawRoundedRectPath(ctx, x, y, w, h, r) {
   const radius = Math.min(r, w / 2, h / 2);
