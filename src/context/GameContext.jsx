@@ -522,9 +522,10 @@ export function GameProvider({ children }) {
     socket.emit('update_survival_config', config);
   }, []);
 
-  const startSurvival = useCallback(() => {
+  const startSurvival = useCallback((variant = null) => {
     return new Promise((resolve, reject) => {
-      socket.emit('start_survival', (res) => {
+      const payload = typeof variant === 'string' ? { variant } : {};
+      socket.emit('start_survival', payload, (res) => {
         if (res.success) {
           resolve();
         } else {

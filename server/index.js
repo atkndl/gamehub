@@ -638,15 +638,21 @@ io.on('connection', (socket) => {
     }
   });
 
-  // Start Survival Game
-  socket.on('start_survival', (callback) => {
-    const result = startSurvivalGame(socket.id);
+  // Start Survival Game (supports both 2D 'survival' and 3D 'survival3d' sharing identical mechanics!)
+  socket.on('start_survival', (arg, maybeCb) => {
+    let variant = null;
+    let callback = arg;
+    if (typeof arg === 'object' && arg !== null) {
+      variant = arg.variant || null;
+      callback = maybeCb;
+    }
+    const result = startSurvivalGame(socket.id, variant);
     if (result.error) {
       if (typeof callback === 'function') callback({ success: false, error: result.error });
       return;
     }
     const room = result.room;
-    console.log(`[Survival Started] Room ${room.code}`);
+    console.log(`[Survival (${room.selectedGame}) Started] Room ${room.code}`);
     io.to(room.code).emit('game_started', room);
     startSurvivalLoop(room);
     if (typeof callback === 'function') callback({ success: true });

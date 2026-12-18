@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, Suspense, lazy } from 'react';
 import { GameProvider, useGame } from './context/GameContext';
 import { VoiceProvider } from './context/VoiceContext';
 import Navbar from './components/Navbar';
@@ -9,6 +9,8 @@ import SnakeGame from './components/Snake/SnakeGame';
 import SurvivalGame from './components/Survival/SurvivalGame';
 import LiarsBarGame from './components/LiarsBar/LiarsBarGame';
 import RacingGame from './components/Racing/RacingGame';
+
+const Survival3DGame = lazy(() => import('./components/Survival3D/Survival3DGame'));
 
 // Synchronously parse room code from URL before components mount
 try {
@@ -30,7 +32,7 @@ function GameHubApp() {
     }
   }, [room]);
 
-  const isImmersiveGame = (room?.selectedGame === 'survival' || room?.selectedGame === 'liars_bar' || room?.selectedGame === 'racing') && room?.gameState !== 'lobby';
+  const isImmersiveGame = (room?.selectedGame === 'survival' || room?.selectedGame === 'survival3d' || room?.selectedGame === 'liars_bar' || room?.selectedGame === 'racing') && room?.gameState !== 'lobby';
 
   return (
     <div className={`min-h-screen flex flex-col ${isImmersiveGame ? 'bg-slate-950 overflow-hidden' : 'bg-slate-50 text-slate-800'}`}>
@@ -54,6 +56,17 @@ function GameHubApp() {
           <RacingGame />
         ) : room.selectedGame === 'liars_bar' ? (
           <LiarsBarGame />
+        ) : room.selectedGame === 'survival3d' ? (
+          <Suspense
+            fallback={
+              <div className="fixed inset-0 bg-slate-950 text-white flex flex-col items-center justify-center gap-3">
+                <div className="w-10 h-10 rounded-full border-4 border-cyan-500 border-t-transparent animate-spin" />
+                <p className="font-heading font-bold text-sm text-cyan-300">Survival 3D Motoru Yükleniyor...</p>
+              </div>
+            }
+          >
+            <Survival3DGame />
+          </Suspense>
         ) : room.selectedGame === 'survival' ? (
           <SurvivalGame />
         ) : room.selectedGame === 'snake' ? (

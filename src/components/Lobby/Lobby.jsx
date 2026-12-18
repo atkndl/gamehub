@@ -139,7 +139,20 @@ export default function Lobby() {
               Oyunlar
             </h2>
             <span className="text-xs text-slate-400">
-              Seçili Oyun: <strong className="text-slate-700 uppercase">{room.selectedGame === 'survival' ? 'Survival' : room.selectedGame === 'snake' ? 'Yılan Arenası' : 'Wordle'}</strong>
+              Seçili Oyun:{' '}
+              <strong className="text-slate-700 uppercase">
+                {room.selectedGame === 'survival3d'
+                  ? 'Survival 3D'
+                  : room.selectedGame === 'survival'
+                  ? 'Survival 2D'
+                  : room.selectedGame === 'snake'
+                  ? 'Yılan Arenası'
+                  : room.selectedGame === 'liars_bar'
+                  ? "Liar's Bar"
+                  : room.selectedGame === 'racing'
+                  ? 'Yarış & Drift'
+                  : 'Wordle'}
+              </strong>
             </span>
           </div>
 
@@ -448,7 +461,7 @@ export default function Lobby() {
                     </button>
                     {room.selectedGame === 'survival' ? (
                       <button
-                        onClick={startSurvival}
+                        onClick={() => startSurvival('survival')}
                         className="flex-1 py-2.5 px-4 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-heading font-bold text-xs tracking-wide shadow-xs active:scale-95 transition flex items-center justify-center gap-1.5 cursor-pointer"
                       >
                         <Play className="w-3.5 h-3.5 fill-current" />
@@ -460,6 +473,87 @@ export default function Lobby() {
                         className="flex-1 py-2.5 px-4 rounded-xl bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-700 font-heading font-bold text-xs transition flex items-center justify-center gap-1.5 cursor-pointer"
                       >
                         Survival'ı Seç
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <button
+                    onClick={() => setSurvivalModalOpen(true)}
+                    className="w-full py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold text-xs transition flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <Settings2 className="w-3.5 h-3.5" />
+                    Kuralları Gör
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Card 3B: Survival 3D (Three.js 3D Tactical Arena) */}
+            <div
+              className={`bg-white rounded-2xl p-5 border-2 transition-all flex flex-col justify-between ${
+                room.selectedGame === 'survival3d'
+                  ? 'border-cyan-500/90 shadow-md shadow-cyan-500/15'
+                  : 'border-slate-200 hover:border-slate-300 opacity-90'
+              }`}
+            >
+              <div>
+                <div className="flex items-center justify-between mb-3">
+                  <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-cyan-500 to-blue-600 text-white flex items-center justify-center text-xl shadow-xs">
+                    🧊
+                  </div>
+                  {room.selectedGame === 'survival3d' ? (
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-cyan-100 text-cyan-800">
+                      Aktif Oyun
+                    </span>
+                  ) : (
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-gradient-to-r from-cyan-500 to-blue-600 text-white">
+                      3D YENİ!
+                    </span>
+                  )}
+                </div>
+
+                <h3 className="font-heading font-black text-base text-slate-900 mb-0.5">
+                  Survival 3D (Three.js)
+                </h3>
+                <p className="text-xs text-slate-500 mb-3">
+                  Aynı Taktiksel Mekanikler • 3D Grafikler & Dinamik Gölgeler
+                </p>
+
+                {/* Settings Pill */}
+                <div className="p-2.5 rounded-xl bg-cyan-50/60 border border-cyan-100 text-xs text-slate-700 font-semibold mb-4 flex items-center justify-between">
+                  <span>{survivalConfig.mode === 'battle_royale' ? '🔥 Alan Modu' : '⚔️ Maç Modu'}</span>
+                  <span className="text-cyan-300">•</span>
+                  <span>{survivalConfig.mode === 'deathmatch' ? `${Math.round(survivalConfig.matchDuration / 60)} Dk` : '3D Gaz Duvarı'}</span>
+                  <span className="text-cyan-300">•</span>
+                  <span className="text-cyan-700 font-bold">Three.js 3D</span>
+                </div>
+              </div>
+
+              {/* Action Buttons */}
+              <div>
+                {isHost ? (
+                  <div className="flex gap-2">
+                    <button
+                      onClick={() => setSurvivalModalOpen(true)}
+                      className="p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition cursor-pointer"
+                      title="Survival 3D Ayarlarını Düzenle"
+                    >
+                      <Settings2 className="w-4 h-4" />
+                    </button>
+                    {room.selectedGame === 'survival3d' ? (
+                      <button
+                        onClick={() => startSurvival('survival3d')}
+                        className="flex-1 py-2.5 px-4 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-600 hover:to-blue-700 text-white font-heading font-bold text-xs tracking-wide shadow-xs active:scale-95 transition flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <Play className="w-3.5 h-3.5 fill-current" />
+                        Survival 3D Başlat
+                      </button>
+                    ) : (
+                      <button
+                        onClick={() => selectGame('survival3d')}
+                        className="flex-1 py-2.5 px-4 rounded-xl bg-slate-100 hover:bg-cyan-50 text-slate-700 hover:text-cyan-700 font-heading font-bold text-xs transition flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        Survival 3D'yi Seç
                       </button>
                     )}
                   </div>

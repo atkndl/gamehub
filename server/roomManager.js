@@ -893,7 +893,7 @@ export function selectGame(socketId, gameId) {
   const room = getRoomBySocket(socketId);
   if (!room || room.hostId !== socketId) return null;
   if (room.gameState !== 'lobby') return null;
-  if (!['wordle', 'snake', 'survival', 'liars_bar', 'racing'].includes(gameId)) return null;
+  if (!['wordle', 'snake', 'survival', 'survival3d', 'liars_bar', 'racing'].includes(gameId)) return null;
 
   room.selectedGame = gameId;
   return room;
@@ -971,12 +971,12 @@ export function verifyHost(socketId) {
   return { room, player };
 }
 
-export function startSurvivalGame(socketId) {
+export function startSurvivalGame(socketId, variant = null) {
   const check = verifyHost(socketId);
   if (check.error) return check;
   const room = check.room;
 
-  room.selectedGame = 'survival';
+  room.selectedGame = (variant === 'survival3d' || room.selectedGame === 'survival3d') ? 'survival3d' : 'survival';
   room.gameState = 'playing';
   room.survivalSession = new SurvivalSession(room.code, room.players, room.survivalConfig || {});
   return { room, survivalSession: room.survivalSession };

@@ -17,6 +17,15 @@ import {
 } from 'lucide-react';
 
 const GAME_INFO = {
+  survival3d: {
+    title: 'Survival 3D',
+    badge: '3D YENİ ✨',
+    badgeColor: 'bg-cyan-100 text-cyan-800 border-cyan-200',
+    icon: '🧊',
+    desc: 'Three.js 3D grafiklerle taktiksel Battle Royale, dinamik gölgeler ve 3D silahlar.',
+    gradient: 'from-cyan-50 to-white',
+    border: 'border-cyan-200 hover:border-cyan-400'
+  },
   racing: {
     title: '2D Yarış & Drift',
     badge: 'YENİ 🔥',
@@ -484,7 +493,7 @@ export default function Home() {
             )}
 
             {/* Game Showcase Cards */}
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 mt-2">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 mt-2">
               {Object.entries(GAME_INFO).map(([key, info]) => (
                 <div
                   key={key}
