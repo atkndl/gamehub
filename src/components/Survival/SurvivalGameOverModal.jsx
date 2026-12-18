@@ -121,6 +121,11 @@ export default function SurvivalGameOverModal({ data }) {
                             Sen
                           </span>
                         )}
+                        {item.isBot && (
+                          <span className="text-[9px] font-black uppercase tracking-wider px-1 rounded-sm bg-slate-200 text-slate-600 shrink-0">
+                            BOT
+                          </span>
+                        )}
                       </div>
                       <div className="text-[10px] text-slate-400">
                         {item.damageDealt || 0} Hasar • Dürbün: {item.scope || '1x'}
@@ -132,8 +137,8 @@ export default function SurvivalGameOverModal({ data }) {
                     <span className="font-heading font-black text-xs text-slate-900 block">
                       {item.kills} Av
                     </span>
-                    <span className={`text-[10px] font-bold ${item.isAlive ? 'text-emerald-600' : 'text-slate-400'}`}>
-                      {item.isAlive ? 'Hayatta' : 'Elendi'}
+                    <span className={`text-[10px] font-bold ${item.rank === 1 ? 'text-amber-600' : item.isAlive ? 'text-emerald-600' : 'text-slate-400'}`}>
+                      {item.rank === 1 ? '1. Şampiyon 🏆' : `${item.rank}. Oldu`}
                     </span>
                   </div>
                 </div>

@@ -3,7 +3,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { evaluateWordleGuess, isWordleCorrect, toTurkishLower } from './wordleLogic.js';
 import { SnakeSession, SNAKE_CLASSES } from './snakeLogic.js';
-import { SurvivalSession } from './survivalLogic.js';
+import { SurvivalSession, DEFAULT_SURVIVAL_FEATURES, SURVIVAL_HATS } from './survivalLogic.js';
 import { LiarsBarSession } from './liarsBarLogic.js';
 import { RacingSession, RACING_CARS } from './racingLogic.js';
 
@@ -177,7 +177,9 @@ export function createRoom(socketId, playerName, avatar) {
     snakeSession: null,
     survivalConfig: {
       mode: 'battle_royale', // 'battle_royale' (Alan Modu) | 'deathmatch' (Maç Modu)
-      matchDuration: 180 // 3 minutes
+      matchDuration: 180,    // 3 minutes
+      botCount: 5,           // 0 | 5 | 10 AI bots
+      features: { ...DEFAULT_SURVIVAL_FEATURES }
     },
     survivalSession: null,
     liarsBarConfig: {},
@@ -334,6 +336,9 @@ export function updatePlayer(socketId, updates) {
   if (typeof updates.ready === 'boolean') player.ready = updates.ready;
   if (updates.snakeClass && SNAKE_CLASSES[updates.snakeClass]) {
     player.snakeClass = updates.snakeClass;
+  }
+  if (updates.survivalHat && SURVIVAL_HATS[updates.survivalHat]) {
+    player.survivalHat = updates.survivalHat;
   }
 
   return { room, player };
@@ -978,7 +983,10 @@ export function startSurvivalGame(socketId, variant = null) {
 
   room.selectedGame = (variant === 'survival3d' || room.selectedGame === 'survival3d') ? 'survival3d' : 'survival';
   room.gameState = 'playing';
-  room.survivalSession = new SurvivalSession(room.code, room.players, room.survivalConfig || {});
+  room.survivalSession = new SurvivalSession(room.code, room.players, {
+    ...(room.survivalConfig || {}),
+    variant: room.selectedGame
+  });
   return { room, survivalSession: room.survivalSession };
 }
 

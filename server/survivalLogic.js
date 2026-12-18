@@ -6,6 +6,50 @@
 
 export const MAP_SIZE = 4200; // Expanded to a massive 4200 x 4200 px open world!
 
+/**
+ * Modular Feature Flags — any feature can be toggled on/off cleanly from Lobby or config!
+ */
+export const DEFAULT_SURVIVAL_FEATURES = {
+  scooters: true,         // A: Elektrikli 3D Scooterlar
+  randomZone: true,       // B: Rastgele Noktaya Daralan Dinamik Alan
+  biomesAndRoads: true,   // 1: Temalı Bölgeler (Kasaba, Liman, Kamp) & Yollar
+  jumpPads: true,         // 2: Zıplama Pedleri (Jump Pads)
+  airdrops: true,         // 4: Paraşütle Düşen Airdrop (AWM + RPG + Seviye 3)
+  tacticalGrenades: true, // 5: Sis Bombası + Şok/İtme Bombası
+  aiBots: true,           // 6: Akıllı AI Botlar
+  bombardment: true,      // 7: Bombardıman Bölgesi Etkinlikleri
+  audioAndEmotes: true    // 8: Web Audio SFX + Tepkiler (Emote) & Şapkalar
+};
+
+export const SURVIVAL_HATS = {
+  none: { id: 'none', name: 'Standart', icon: '🧢' },
+  pirate: { id: 'pirate', name: 'Korsan', icon: '🏴‍☠️' },
+  astronaut: { id: 'astronaut', name: 'Astronot', icon: '🚀' },
+  ninja: { id: 'ninja', name: 'Ninja', icon: '🥷' },
+  chef: { id: 'chef', name: 'Şef', icon: '👨‍🍳' },
+  crown: { id: 'crown', name: 'Kral', icon: '👑' }
+};
+
+export const SURVIVAL_EMOTES = [
+  { id: 'wave', icon: '👋', label: 'Selam!' },
+  { id: 'fire', icon: '🔥', label: 'Gel Kapışalım!' },
+  { id: 'laugh', icon: '😂', label: 'Haha!' },
+  { id: 'gg', icon: '🏆', label: 'GG!' }
+];
+
+const BOT_PROFILES = [
+  { name: 'Bot Tilki', avatar: '🦊', hat: 'ninja' },
+  { name: 'Bot Panda', avatar: '🐼', hat: 'chef' },
+  { name: 'Bot Kaplan', avatar: '🐯', hat: 'pirate' },
+  { name: 'Bot Baykuş', avatar: '🦉', hat: 'astronaut' },
+  { name: 'Bot Kurt', avatar: '🐺', hat: 'none' },
+  { name: 'Bot Ayı', avatar: '🐻', hat: 'crown' },
+  { name: 'Bot Kartal', avatar: '🦅', hat: 'pirate' },
+  { name: 'Bot Aslan', avatar: '🦁', hat: 'crown' },
+  { name: 'Bot Kedi', avatar: '🐱', hat: 'chef' },
+  { name: 'Bot Penguen', avatar: '🐧', hat: 'astronaut' }
+];
+
 export const WEAPONS = {
   fists: {
     id: 'fists',
@@ -125,6 +169,44 @@ export const WEAPONS = {
     color: '#10b981',
     length: 28
   },
+  awm: {
+    id: 'awm',
+    name: 'AWM (Efsanevi)',
+    icon: '🎯',
+    damage: 112, // Airdrop efsanevi keskin nişancı
+    fireDelay: 1250,
+    bulletSpeed: 58,
+    range: 3100,
+    magSize: 5,
+    reloadTime: 2600,
+    isMelee: false,
+    bulletCount: 1,
+    spread: 0.002,
+    ammoType: '762',
+    color: '#facc15',
+    length: 48,
+    isAirdrop: true
+  },
+  rpg: {
+    id: 'rpg',
+    name: 'Mini Roketatar',
+    icon: '🚀',
+    damage: 105, // Patlamalı alan hasarı
+    fireDelay: 1600,
+    bulletSpeed: 24,
+    range: 1250,
+    magSize: 2,
+    reloadTime: 2700,
+    isMelee: false,
+    isExplosive: true,
+    blastRadius: 145,
+    bulletCount: 1,
+    spread: 0.014,
+    ammoType: '762',
+    color: '#fb923c',
+    length: 40,
+    isAirdrop: true
+  },
   grenade: {
     id: 'grenade',
     name: 'El Bombası',
@@ -225,6 +307,7 @@ export class SurvivalSession {
   constructor(roomCode, playersList, config = {}) {
     this.roomCode = roomCode;
     this.sessionId = `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+    this.variant = config.variant || 'survival';
     this.mode = config.mode || 'battle_royale';
     this.matchDuration = config.matchDuration || 180;
     this.startTime = Date.now();
@@ -232,7 +315,18 @@ export class SurvivalSession {
     this.tickCount = 0;
     this.endTime = this.mode === 'deathmatch' ? this.startTime + this.matchDuration * 1000 : null;
     this.isGameOver = false;
+    this.victoryPhase = null; // 4.8s post-win celebration window before Game Over UI appears
+    this.eliminationCounter = 0;
     this.leaderboard = [];
+
+    // Modular feature flags (all toggleable per room/lobby!)
+    this.features = {
+      ...DEFAULT_SURVIVAL_FEATURES,
+      ...(config.features || {})
+    };
+    this.botCount = this.features.aiBots
+      ? Math.max(0, Math.min(10, Number(config.botCount ?? (this.variant === 'survival3d' ? 5 : 0))))
+      : 0;
 
     this.mapSize = MAP_SIZE;
 
@@ -241,25 +335,46 @@ export class SurvivalSession {
     this.barrelsDirty = true;
     this.lootDirty = true;
 
-    // Red Zone (Alan Modu)
+    // Red Zone (Alan Modu) — supports random off-center targets when features.randomZone is true!
+    const initRadius = MAP_SIZE * 0.62;
+    const firstTargetRadius = Math.round(initRadius * 0.64);
+    const firstTarget = this.pickRandomZoneTarget(MAP_SIZE / 2, MAP_SIZE / 2, initRadius, firstTargetRadius);
     this.zone = {
       x: MAP_SIZE / 2,
       y: MAP_SIZE / 2,
-      currentRadius: MAP_SIZE * 0.62,
-      targetRadius: MAP_SIZE * 0.62,
+      startX: MAP_SIZE / 2,
+      startY: MAP_SIZE / 2,
+      targetX: firstTarget.x,
+      targetY: firstTarget.y,
+      currentRadius: initRadius,
+      startRadius: initRadius,
+      targetRadius: firstTargetRadius,
       phase: 0,
-      nextPhaseTime: Date.now() + 20000,
+      isShrinking: false,
+      shrinkStartTime: 0,
+      shrinkDuration: 18000,
+      nextPhaseTime: this.startTime + 18000,
       damagePerSecond: 3
     };
 
     // Environmental Objects
     this.obstacles = []; // Rectangles (walls, buildings, crates, containers)
     this.circularObstacles = []; // Circles (rocks, trees, barrels)
+    this.houseRects = []; // Roofed house areas (protects against bombardment!)
     this.bushes = [];
     this.ponds = [];
+    this.biomes = [];
+    this.roads = [];
+    this.jumpPads = [];
+    this.scooters = [];
+    this.airdrops = [];
+    this.smokeClouds = [];
+    this.bombardment = null;
+    this.nextAirdropTime = this.startTime + 17000;
+    this.nextBombardmentTime = this.startTime + 26000;
     this.loot = [];
     this.bullets = [];
-    this.thrownGrenades = []; // Active flying/cooking grenades
+    this.thrownGrenades = []; // Active flying/cooking grenades (frag, smoke, impulse)
     this.explosions = [];
 
     // Moving Atmospheric Fog & Stealth Clouds
@@ -281,18 +396,22 @@ export class SurvivalSession {
     // Build rich diverse world map
     this.initMap();
 
-    // Players setup
+    // Players setup (Human players + Optional Smart AI Bots!)
     this.players = {};
     const playerArray = Array.from(playersList);
+    const totalEntrants = playerArray.length + this.botCount;
 
-    playerArray.forEach((p, idx) => {
-      const spawn = this.getSpawnPosition(idx, playerArray.length);
+    const createEntrant = (p, idx, isBot = false) => {
+      const spawn = this.getSpawnPosition(idx, totalEntrants);
       this.players[p.id] = {
         id: p.id,
         name: p.name || `Oyuncu ${idx + 1}`,
         avatar: p.avatar || '🎖️',
+        hat: p.survivalHat || p.hat || 'none',
+        isBot,
         x: spawn.x,
         y: spawn.y,
+        z: 0,
         radius: 20,
         angle: 0,
         hp: 100,
@@ -307,7 +426,9 @@ export class SurvivalSession {
           melee: { ...WEAPONS.fists }
         },
         activeSlot: 'melee',
-        grenades: 2, // Starts with 2 tactical frag grenades!
+        grenades: 2,
+        smokeGrenades: this.features.tacticalGrenades ? 1 : 0,
+        impulseGrenades: this.features.tacticalGrenades ? 1 : 0,
         scope: '1x',
         ammo: {
           '9mm': 0,
@@ -323,18 +444,63 @@ export class SurvivalSession {
         kills: 0,
         damageDealt: 0,
         isAlive: true,
+        eliminationOrder: 0,
         lastShootTime: 0,
         lastMeleePunchHand: 1,
         isPunching: false,
-        invulnerableUntil: Date.now() + 3000,
+        invulnerableUntil: this.startTime + 3000,
         respawnAt: null,
         movement: { x: 0, y: 0 },
         isShooting: false,
+        isBoosting: false,
+        scooterId: null,
+        airborne: null,
+        jumpPadCooldownUntil: 0,
+        knockVx: 0,
+        knockVy: 0,
+        activeEmote: null,
         healingItem: null,
         healingUntil: 0,
-        inCloud: false
+        inCloud: false,
+        botAi: isBot ? {
+          nextThinkAt: this.startTime + 400 + Math.random() * 600,
+          roamX: 600 + Math.random() * (MAP_SIZE - 1200),
+          roamY: 600 + Math.random() * (MAP_SIZE - 1200),
+          strafeDir: Math.random() < 0.5 ? 1 : -1,
+          stuckCheckAt: this.startTime + 1500,
+          lastCheckX: spawn.x,
+          lastCheckY: spawn.y
+        } : null
       };
-    });
+    };
+
+    playerArray.forEach((p, idx) => createEntrant(p, idx, false));
+
+    if (this.botCount > 0) {
+      const shuffledBots = [...BOT_PROFILES].sort(() => Math.random() - 0.5);
+      for (let b = 0; b < this.botCount; b++) {
+        const bp = shuffledBots[b % shuffledBots.length];
+        createEntrant({
+          id: `bot_${b + 1}_${this.sessionId.slice(0, 4)}`,
+          name: bp.name,
+          avatar: bp.avatar,
+          hat: bp.hat
+        }, playerArray.length + b, true);
+      }
+    }
+  }
+
+  pickRandomZoneTarget(curX, curY, curR, nextR) {
+    if (!this.features || !this.features.randomZone) {
+      return { x: MAP_SIZE / 2, y: MAP_SIZE / 2 };
+    }
+    const maxOffset = Math.max(0, (curR - nextR) * 0.72);
+    const angle = Math.random() * Math.PI * 2;
+    const dist = Math.sqrt(Math.random()) * maxOffset;
+    const margin = Math.max(380, Math.min(950, nextR * 0.55));
+    const tx = Math.max(margin, Math.min(MAP_SIZE - margin, curX + Math.cos(angle) * dist));
+    const ty = Math.max(margin, Math.min(MAP_SIZE - margin, curY + Math.sin(angle) * dist));
+    return { x: Math.round(tx), y: Math.round(ty) };
   }
 
   getSpawnPosition(idx, total) {
@@ -456,6 +622,7 @@ export class SurvivalSession {
 
       // Reserve house interior + doorway entrance clearance so random rocks/trees/crates never trap players!
       reservedZones.push({ x: x - 65, y: y - 65, w: size + 130, h: size + 170 });
+      this.houseRects.push({ x, y, w: size, h: size });
 
       // Inside house crate loot
       this.obstacles.push({
@@ -695,6 +862,99 @@ export class SurvivalSession {
       });
     }
 
+    // Tactical Smoke & Shock/Impulse Grenades (Feature 5)
+    if (this.features.tacticalGrenades) {
+      for (let i = 0; i < 14; i++) {
+        this.spawnLoot({
+          x: 350 + Math.floor(Math.random() * (S - 700)),
+          y: 350 + Math.floor(Math.random() * (S - 700)),
+          type: 'smoke',
+          count: 2,
+          name: 'Sis Bombası (x2)',
+          icon: '🌫️'
+        });
+      }
+      for (let i = 0; i < 14; i++) {
+        this.spawnLoot({
+          x: 350 + Math.floor(Math.random() * (S - 700)),
+          y: 350 + Math.floor(Math.random() * (S - 700)),
+          type: 'impulse',
+          count: 2,
+          name: 'Şok Bombası (x2)',
+          icon: '⚡'
+        });
+      }
+    }
+
+    // Biomes & Connecting Roads (Feature 1)
+    if (this.features.biomesAndRoads) {
+      this.roads = [
+        // Main Cross Highways (N-S and W-E)
+        { id: 'road_ns', x: 2045, y: 260, w: 110, h: 3680, style: 'cobble' },
+        { id: 'road_we', x: 260, y: 2045, w: 3680, h: 110, style: 'cobble' },
+        // Outer Ring Connector Dirt Roads connecting the 4 villages
+        { id: 'road_n', x: 920, y: 1080, w: 2360, h: 78, style: 'dirt' },
+        { id: 'road_s', x: 920, y: 2950, w: 2360, h: 78, style: 'dirt' },
+        { id: 'road_w', x: 920, y: 1080, w: 78, h: 1948, style: 'dirt' },
+        { id: 'road_e', x: 3202, y: 1080, w: 78, h: 1948, style: 'dirt' }
+      ];
+
+      this.biomes = [
+        { id: 'town_square', type: 'town_square', name: 'Kasaba Meydanı', x: 2100, y: 2100, radius: 360 },
+        { id: 'port_w', type: 'port', name: 'Batı Limanı', x: 1360, y: 1410, w: 320, h: 380 },
+        { id: 'port_e', type: 'port', name: 'Doğu Limanı', x: 2450, y: 1410, w: 360, h: 380 },
+        { id: 'port_s', type: 'port', name: 'Güney Limanı', x: 1740, y: 2350, w: 780, h: 170 },
+        { id: 'camp_ne', type: 'camp', name: 'Çam Kampı', x: 3550, y: 1480, radius: 320 },
+        { id: 'camp_sw', type: 'camp', name: 'Güney Kampı', x: 640, y: 2680, radius: 310 }
+      ];
+    }
+
+    // Jump Pads (Feature 2)
+    if (this.features.jumpPads) {
+      const padSpots = [
+        { id: 'pad_nw', x: 1140, y: 1140 },
+        { id: 'pad_ne', x: 3060, y: 1140 },
+        { id: 'pad_sw', x: 1140, y: 3060 },
+        { id: 'pad_se', x: 3060, y: 3060 },
+        { id: 'pad_w', x: 1740, y: 2100 },
+        { id: 'pad_e', x: 2460, y: 2100 }
+      ];
+      padSpots.forEach(ps => {
+        this.jumpPads.push({ ...ps, radius: 44 });
+      });
+    }
+
+    // Electric 3D Scooters (Feature A)
+    if (this.features.scooters) {
+      const scooterColors = ['#facc15', '#38bdf8', '#f43f5e', '#4ade80', '#a855f7', '#fb923c'];
+      const scooterSpots = [
+        { x: 930, y: 1095 },
+        { x: 3220, y: 1095 },
+        { x: 930, y: 3020 },
+        { x: 3220, y: 3020 },
+        { x: 2100, y: 1270 },
+        { x: 2100, y: 2920 },
+        { x: 1520, y: 2100 },
+        { x: 2680, y: 2100 },
+        { x: 650, y: 1750 },
+        { x: 3560, y: 2350 }
+      ];
+      scooterSpots.forEach((sp, idx) => {
+        this.scooters.push({
+          id: `scooter_${idx}`,
+          x: sp.x,
+          y: sp.y,
+          angle: (idx * 0.9) % (Math.PI * 2),
+          hp: 130,
+          maxHp: 130,
+          boost: 100,
+          riderId: null,
+          color: scooterColors[idx % scooterColors.length],
+          lastRamAt: 0
+        });
+      });
+    }
+
     // Armors, Helmets, Meds
     for (let i = 0; i < 45; i++) {
       const lx = 350 + Math.floor(Math.random() * (S - 700));
@@ -845,54 +1105,24 @@ export class SurvivalSession {
       p.isShooting = data.isShooting;
     }
 
+    if (typeof data.isBoosting === 'boolean') {
+      p.isBoosting = data.isBoosting;
+    }
+
     if (data.action === 'reload') {
       this.reloadPlayerWeapon(p);
     } else if (data.action === 'switch_slot') {
-      if (['primary', 'secondary', 'melee', 'grenade'].includes(data.slot)) {
-        if (data.slot === 'secondary' && !p.weapons.secondary) {
-          // If secondary is empty, don't switch to it
-          return;
-        }
-        if (data.slot === 'grenade' && (p.grenades || 0) <= 0) {
-          return;
-        }
+      if (['primary', 'secondary', 'melee', 'grenade', 'smoke', 'impulse'].includes(data.slot)) {
+        if (data.slot === 'secondary' && !p.weapons.secondary) return;
+        if (data.slot === 'grenade' && (p.grenades || 0) <= 0) return;
+        if (data.slot === 'smoke' && (!this.features.tacticalGrenades || (p.smokeGrenades || 0) <= 0)) return;
+        if (data.slot === 'impulse' && (!this.features.tacticalGrenades || (p.impulseGrenades || 0) <= 0)) return;
         p.activeSlot = data.slot;
       }
     } else if (data.action === 'throw_grenade') {
-      if ((p.grenades || 0) > 0) {
-        p.grenades -= 1;
-        const now = Date.now();
-        const startX = p.x;
-        const startY = p.y;
-        const targetX = Math.max(30, Math.min(MAP_SIZE - 30, Number(data.targetX) || (startX + (Number(data.vx) || 0) * 15)));
-        const targetY = Math.max(30, Math.min(MAP_SIZE - 30, Number(data.targetY) || (startY + (Number(data.vy) || 0) * 15)));
-        const dist = Math.hypot(targetX - startX, targetY - startY);
-        // Flight duration scales nicely with distance (between 400ms and 750ms)
-        const flightDuration = Math.min(750, Math.max(400, Math.round(dist * 1.4)));
-        // Total fuse is ~2.8 seconds from throw, giving 2+ seconds on ground with ticking warning!
-        const fuseEndTime = now + 2800;
-
-        this.thrownGrenades.push({
-          id: Math.random().toString(36).substring(2, 9),
-          shooterId: p.id,
-          startX,
-          startY,
-          targetX,
-          targetY,
-          x: startX,
-          y: startY,
-          startTime: now,
-          landTime: now + flightDuration,
-          fuseEndTime,
-          radius: 130, // Balanced, clear blast radius
-          damage: 100 // Center damage 100, smoothly drops with falloff
-        });
-        if (p.grenades <= 0 && p.activeSlot === 'grenade') {
-          p.activeSlot = p.weapons.primary ? 'primary' : 'melee';
-        }
-      }
+      const kind = data.grenadeType || (p.activeSlot === 'smoke' ? 'smoke' : p.activeSlot === 'impulse' ? 'impulse' : 'frag');
+      this.throwTacticalGrenade(p, kind, data.targetX, data.targetY);
     } else if (data.action === 'grenade_cook_explode') {
-      // Grenade cooked for too long: explodes on player
       if ((p.grenades || 0) > 0) {
         p.grenades -= 1;
         this.explodeGrenadeAt(p.x, p.y, p.id, 130, 100, []);
@@ -903,8 +1133,161 @@ export class SurvivalSession {
     } else if (data.action === 'use_heal') {
       this.useHealingItem(p, data.healType);
     } else if (data.action === 'pickup') {
-      this.pickupNearestLoot(p);
+      // Smart interact: dismount scooter -> open nearby airdrop -> pickup loot -> mount nearby scooter
+      if (p.scooterId) {
+        this.dismountScooter(p);
+      } else if (!this.tryOpenNearbyAirdrop(p)) {
+        const picked = this.pickupNearestLoot(p);
+        if (!picked && this.features.scooters) {
+          this.tryMountNearbyScooter(p);
+        }
+      }
+    } else if (data.action === 'toggle_scooter') {
+      if (!this.features.scooters) return;
+      if (p.scooterId) this.dismountScooter(p);
+      else this.tryMountNearbyScooter(p);
+    } else if (data.action === 'scooter_bell') {
+      if (p.scooterId) {
+        this._pendingEvents = this._pendingEvents || [];
+        this._pendingEvents.push({ type: 'scooter_bell', x: p.x, y: p.y, playerId: p.id });
+      }
+    } else if (data.action === 'emote') {
+      if (!this.features.audioAndEmotes) return;
+      const em = SURVIVAL_EMOTES.find(e => e.id === data.emoteId) || SURVIVAL_EMOTES[Math.floor(Math.random() * SURVIVAL_EMOTES.length)];
+      p.activeEmote = { id: em.id, icon: em.icon, label: em.label, until: Date.now() + 2600 };
+      this._pendingEvents = this._pendingEvents || [];
+      this._pendingEvents.push({ type: 'emote', playerId: p.id, emoteId: em.id, x: p.x, y: p.y });
     }
+  }
+
+  throwTacticalGrenade(p, kind, rawTx, rawTy) {
+    if (kind === 'smoke') {
+      if (!this.features.tacticalGrenades || (p.smokeGrenades || 0) <= 0) return;
+      p.smokeGrenades -= 1;
+    } else if (kind === 'impulse') {
+      if (!this.features.tacticalGrenades || (p.impulseGrenades || 0) <= 0) return;
+      p.impulseGrenades -= 1;
+    } else {
+      if ((p.grenades || 0) <= 0) return;
+      p.grenades -= 1;
+    }
+
+    const now = Date.now();
+    const startX = p.x;
+    const startY = p.y;
+    const targetX = Math.max(30, Math.min(MAP_SIZE - 30, Number(rawTx) || (startX + Math.cos(p.angle) * 260)));
+    const targetY = Math.max(30, Math.min(MAP_SIZE - 30, Number(rawTy) || (startY + Math.sin(p.angle) * 260)));
+    const dist = Math.hypot(targetX - startX, targetY - startY);
+    const flightDuration = Math.min(720, Math.max(360, Math.round(dist * 1.35)));
+    const fuseMs = kind === 'smoke' ? (flightDuration + 350) : kind === 'impulse' ? (flightDuration + 550) : 2800;
+
+    this.thrownGrenades.push({
+      id: Math.random().toString(36).substring(2, 9),
+      kind,
+      shooterId: p.id,
+      startX,
+      startY,
+      targetX,
+      targetY,
+      x: startX,
+      y: startY,
+      startTime: now,
+      landTime: now + flightDuration,
+      fuseEndTime: now + fuseMs,
+      radius: kind === 'smoke' ? 185 : kind === 'impulse' ? 175 : 130,
+      damage: kind === 'frag' ? 100 : 0
+    });
+
+    if (kind === 'frag' && p.grenades <= 0 && p.activeSlot === 'grenade') {
+      p.activeSlot = p.weapons.primary ? 'primary' : 'melee';
+    } else if (kind === 'smoke' && p.smokeGrenades <= 0 && p.activeSlot === 'smoke') {
+      p.activeSlot = p.weapons.primary ? 'primary' : 'melee';
+    } else if (kind === 'impulse' && p.impulseGrenades <= 0 && p.activeSlot === 'impulse') {
+      p.activeSlot = p.weapons.primary ? 'primary' : 'melee';
+    }
+  }
+
+  tryMountNearbyScooter(p) {
+    if (!this.features.scooters || p.scooterId) return false;
+    let best = null;
+    let bestDist = 92;
+    for (const sc of this.scooters) {
+      if (sc.riderId || sc.hp <= 0) continue;
+      const d = distance(p.x, p.y, sc.x, sc.y);
+      if (d <= bestDist) {
+        bestDist = d;
+        best = sc;
+      }
+    }
+    if (!best) return false;
+    best.riderId = p.id;
+    p.scooterId = best.id;
+    p.isShooting = false;
+    p.healingItem = null;
+    p.x = best.x;
+    p.y = best.y;
+    this._pendingEvents = this._pendingEvents || [];
+    this._pendingEvents.push({ type: 'scooter_mount', x: p.x, y: p.y, playerId: p.id });
+    return true;
+  }
+
+  dismountScooter(p) {
+    if (!p.scooterId) return;
+    const sc = this.scooters.find(s => s.id === p.scooterId);
+    if (sc && sc.riderId === p.id) {
+      sc.riderId = null;
+    }
+    p.scooterId = null;
+    p.isBoosting = false;
+  }
+
+  tryOpenNearbyAirdrop(p) {
+    if (!this.features.airdrops) return false;
+    for (const drop of this.airdrops) {
+      if (!drop.landed || drop.opened) continue;
+      if (distance(p.x, p.y, drop.x, drop.y) <= 95) {
+        drop.opened = true;
+        drop.openedAt = Date.now();
+        // Guaranteed Legendary Airdrop Loot!
+        const specialWeapon = Math.random() < 0.55 ? 'awm' : 'rpg';
+        const items = [
+          { type: 'weapon', itemKey: specialWeapon, name: WEAPONS[specialWeapon].name, icon: WEAPONS[specialWeapon].icon },
+          { type: 'ammo', itemKey: '762', count: specialWeapon === 'rpg' ? 6 : 20, name: '7.62 / Roket Cephane', icon: '📦' },
+          { type: Math.random() < 0.5 ? 'helmet' : 'vest', level: 3, ...(Math.random() < 0.5
+            ? { type: 'helmet', name: HELMETS[3].name, icon: HELMETS[3].icon, bonusHp: HELMETS[3].bonusHp }
+            : { type: 'vest', name: ARMORS[3].name, icon: ARMORS[3].icon, maxVest: ARMORS[3].maxVest, bonusVest: ARMORS[3].bonusVest }) },
+          { type: 'scope', itemKey: Math.random() < 0.65 ? '8x' : '4x', name: SCOPES['8x'].name, icon: '🔭' },
+          { type: 'heal', itemKey: 'medkit', name: 'İlk Yardım Çantası', icon: '🩹' }
+        ];
+        items.forEach((it, idx) => {
+          const ang = (idx / items.length) * Math.PI * 2;
+          this.spawnLoot({
+            x: drop.x + Math.cos(ang) * 44,
+            y: drop.y + Math.sin(ang) * 44,
+            ...it
+          });
+        });
+        this._pendingEvents = this._pendingEvents || [];
+        this._pendingEvents.push({ type: 'airdrop_opened', x: drop.x, y: drop.y, playerId: p.id });
+        return true;
+      }
+    }
+    return false;
+  }
+
+  isOnRoad(x, y) {
+    if (!this.features.biomesAndRoads || !this.roads.length) return false;
+    for (const r of this.roads) {
+      if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) return true;
+    }
+    return false;
+  }
+
+  isInsideHouse(x, y) {
+    for (const hr of this.houseRects) {
+      if (x >= hr.x && x <= hr.x + hr.w && y >= hr.y && y <= hr.y + hr.h) return true;
+    }
+    return false;
   }
 
   reloadPlayerWeapon(p) {
@@ -969,7 +1352,7 @@ export class SurvivalSession {
       }
     }
 
-    if (!closestItem || closestIndex === -1) return;
+    if (!closestItem || closestIndex === -1) return false;
 
     let dropItem = null;
 
@@ -1045,11 +1428,18 @@ export class SurvivalSession {
       p.ammo[closestItem.itemKey] = (p.ammo[closestItem.itemKey] || 0) + (closestItem.count || 30);
     } else if (closestItem.type === 'grenade') {
       p.grenades = Math.min(6, (p.grenades || 0) + (closestItem.count || 2));
+    } else if (closestItem.type === 'smoke') {
+      p.smokeGrenades = Math.min(4, (p.smokeGrenades || 0) + (closestItem.count || 2));
+    } else if (closestItem.type === 'impulse') {
+      p.impulseGrenades = Math.min(4, (p.impulseGrenades || 0) + (closestItem.count || 2));
     }
 
     // Remove picked item from world
     this.loot.splice(closestIndex, 1);
     this.lootDirty = true;
+
+    this._pendingEvents = this._pendingEvents || [];
+    this._pendingEvents.push({ type: 'pickup', playerId: p.id, itemType: closestItem.type, x: p.x, y: p.y });
 
     // If an equipped item was replaced, drop it right where the player is standing!
     if (dropItem) {
@@ -1059,28 +1449,313 @@ export class SurvivalSession {
         ...dropItem
       });
     }
+    return true;
   }
 
   updateZone(now) {
     if (this.mode !== 'battle_royale') return;
 
-    if (now >= this.zone.nextPhaseTime) {
-      this.zone.phase++;
-      const minRadius = 120;
-      const reduction = Math.max(minRadius, this.zone.currentRadius * 0.65);
-      this.zone.targetRadius = reduction;
+    if (!this.zone.isShrinking) {
+      // Waiting phase -> start shrinking toward pre-picked random target!
+      if (now >= this.zone.nextPhaseTime) {
+        this.zone.phase++;
+        this.zone.isShrinking = true;
+        this.zone.startX = this.zone.x;
+        this.zone.startY = this.zone.y;
+        this.zone.startRadius = this.zone.currentRadius;
+        this.zone.shrinkStartTime = now;
+        this.zone.shrinkDuration = Math.max(12000, 20000 - this.zone.phase * 1200);
+        this.zone.damagePerSecond = 3 + this.zone.phase * 1.6;
+      }
+    } else {
+      // Actively shrinking BOTH radius and center toward (targetX, targetY)
+      const t = Math.min(1, Math.max(0, (now - this.zone.shrinkStartTime) / Math.max(1, this.zone.shrinkDuration)));
+      this.zone.currentRadius = this.zone.startRadius + (this.zone.targetRadius - this.zone.startRadius) * t;
+      this.zone.x = this.zone.startX + (this.zone.targetX - this.zone.startX) * t;
+      this.zone.y = this.zone.startY + (this.zone.targetY - this.zone.startY) * t;
 
-      const maxDrift = (this.zone.currentRadius - reduction) * 0.45;
-      const driftAngle = Math.random() * Math.PI * 2;
-      this.zone.x = Math.max(500, Math.min(MAP_SIZE - 500, this.zone.x + Math.cos(driftAngle) * maxDrift));
-      this.zone.y = Math.max(500, Math.min(MAP_SIZE - 500, this.zone.y + Math.sin(driftAngle) * maxDrift));
+      if (t >= 1) {
+        this.zone.isShrinking = false;
+        this.zone.x = this.zone.targetX;
+        this.zone.y = this.zone.targetY;
+        this.zone.currentRadius = this.zone.targetRadius;
 
-      this.zone.nextPhaseTime = now + 25000;
-      this.zone.damagePerSecond = 3 + this.zone.phase * 1.5;
+        const minRadius = 110;
+        const nextR = Math.max(minRadius, Math.round(this.zone.currentRadius * 0.62));
+        const nextCenter = this.pickRandomZoneTarget(this.zone.x, this.zone.y, this.zone.currentRadius, nextR);
+        this.zone.targetX = nextCenter.x;
+        this.zone.targetY = nextCenter.y;
+        this.zone.targetRadius = nextR;
+        this.zone.nextPhaseTime = now + 16000;
+      }
+    }
+  }
+
+  updateAirdrops(now, dt, events) {
+    if (!this.features.airdrops) return;
+
+    // Spawn new airdrop periodically inside safe zone
+    if (now >= this.nextAirdropTime && this.airdrops.filter(a => !a.opened).length < 3) {
+      const ang = Math.random() * Math.PI * 2;
+      const dist = Math.sqrt(Math.random()) * Math.max(250, (this.zone?.currentRadius || 1600) * 0.65);
+      const ax = Math.max(420, Math.min(MAP_SIZE - 420, (this.zone?.x || MAP_SIZE / 2) + Math.cos(ang) * dist));
+      const ay = Math.max(420, Math.min(MAP_SIZE - 420, (this.zone?.y || MAP_SIZE / 2) + Math.sin(ang) * dist));
+      this.airdrops.push({
+        id: `drop_${now.toString(36)}`,
+        x: Math.round(ax),
+        y: Math.round(ay),
+        z: 420,
+        landed: false,
+        opened: false,
+        openedAt: 0
+      });
+      this.nextAirdropTime = now + 38000;
+      events.push({ type: 'airdrop_incoming', x: Math.round(ax), y: Math.round(ay) });
     }
 
-    if (this.zone.currentRadius > this.zone.targetRadius) {
-      this.zone.currentRadius = Math.max(this.zone.targetRadius, this.zone.currentRadius - 0.9 * (this._dtScale || 1));
+    for (let i = this.airdrops.length - 1; i >= 0; i--) {
+      const a = this.airdrops[i];
+      if (!a.landed) {
+        a.z = Math.max(0, a.z - 58 * dt);
+        if (a.z <= 0) {
+          a.landed = true;
+          events.push({ type: 'airdrop_landed', x: a.x, y: a.y });
+        }
+      } else if (a.opened && now - a.openedAt > 5000) {
+        this.airdrops.splice(i, 1);
+      }
+    }
+  }
+
+  updateBombardment(now, dt, events) {
+    if (!this.features.bombardment || this.mode !== 'battle_royale' || this.victoryPhase) return;
+
+    if (!this.bombardment && now >= this.nextBombardmentTime && (this.zone?.currentRadius || 2000) > 450) {
+      const ang = Math.random() * Math.PI * 2;
+      const dist = Math.sqrt(Math.random()) * Math.max(150, this.zone.currentRadius * 0.55);
+      const bx = Math.max(450, Math.min(MAP_SIZE - 450, this.zone.x + Math.cos(ang) * dist));
+      const by = Math.max(450, Math.min(MAP_SIZE - 450, this.zone.y + Math.sin(ang) * dist));
+      this.bombardment = {
+        id: `bomb_${now.toString(36)}`,
+        x: Math.round(bx),
+        y: Math.round(by),
+        radius: 260,
+        state: 'warning',
+        warnEndTime: now + 5000,
+        endTime: now + 11200,
+        nextShellAt: now + 5000,
+        shells: []
+      };
+      this.nextBombardmentTime = now + 36000;
+      events.push({ type: 'bombardment_warn', x: this.bombardment.x, y: this.bombardment.y, radius: 260 });
+    }
+
+    if (!this.bombardment) return;
+    const b = this.bombardment;
+
+    if (b.state === 'warning' && now >= b.warnEndTime) {
+      b.state = 'active';
+    }
+
+    if (b.state === 'active' && now < b.endTime && now >= b.nextShellAt) {
+      b.nextShellAt = now + 720;
+      const sAng = Math.random() * Math.PI * 2;
+      const sDist = Math.sqrt(Math.random()) * (b.radius - 35);
+      b.shells.push({
+        id: Math.random().toString(36).slice(2, 8),
+        x: Math.round(b.x + Math.cos(sAng) * sDist),
+        y: Math.round(b.y + Math.sin(sAng) * sDist),
+        z: 360,
+        impactRadius: 92
+      });
+    }
+
+    for (let i = b.shells.length - 1; i >= 0; i--) {
+      const sh = b.shells[i];
+      sh.z -= 410 * dt;
+      if (sh.z <= 0) {
+        events.push({ type: 'explosion', x: sh.x, y: sh.y, radius: sh.impactRadius, isBombardment: true });
+        for (const victim of Object.values(this.players)) {
+          if (!victim.isAlive || now < victim.invulnerableUntil) continue;
+          if (this.isInsideHouse(victim.x, victim.y)) continue; // Safe inside houses!
+          const d = distance(sh.x, sh.y, victim.x, victim.y);
+          if (d <= sh.impactRadius) {
+            const dmg = Math.round(72 * (0.35 + 0.65 * (1 - d / sh.impactRadius)));
+            this.damagePlayer(victim, dmg, null, 'bombardment', events);
+          }
+        }
+        b.shells.splice(i, 1);
+      }
+    }
+
+    if (now >= b.endTime && b.shells.length === 0) {
+      this.bombardment = null;
+    }
+  }
+
+  applyImpulseExplosion(x, y, radius, events) {
+    events.push({ type: 'impulse', x, y, radius });
+    for (const target of Object.values(this.players)) {
+      if (!target.isAlive) continue;
+      const dx = target.x - x;
+      const dy = target.y - y;
+      const d = Math.hypot(dx, dy);
+      if (d <= radius) {
+        const ang = d > 1 ? Math.atan2(dy, dx) : Math.random() * Math.PI * 2;
+        const strength = (1 - d / radius) * 18 + 11;
+        target.knockVx = (target.knockVx || 0) + Math.cos(ang) * strength;
+        target.knockVy = (target.knockVy || 0) + Math.sin(ang) * strength;
+        if (!target.airborne) {
+          target.airborne = {
+            startTime: Date.now(),
+            duration: 520,
+            vx: Math.cos(ang) * strength * 0.45,
+            vy: Math.sin(ang) * strength * 0.45,
+            peakHeight: 88
+          };
+        }
+      }
+    }
+  }
+
+  updateBots(now) {
+    if (!this.features.aiBots || this.botCount <= 0) return;
+
+    const allPlayers = Object.values(this.players);
+    for (const bot of allPlayers) {
+      if (!bot.isBot || !bot.isAlive || !bot.botAi) continue;
+      if (now < bot.botAi.nextThinkAt) continue;
+      bot.botAi.nextThinkAt = now + 220 + Math.random() * 140;
+
+      const ai = bot.botAi;
+
+      // Anti-stuck check
+      if (now >= ai.stuckCheckAt) {
+        if (distance(bot.x, bot.y, ai.lastCheckX, ai.lastCheckY) < 28 && !bot.isShooting) {
+          ai.roamX = Math.max(450, Math.min(MAP_SIZE - 450, bot.x + (Math.random() - 0.5) * 900));
+          ai.roamY = Math.max(450, Math.min(MAP_SIZE - 450, bot.y + (Math.random() - 0.5) * 900));
+          ai.strafeDir *= -1;
+        }
+        ai.lastCheckX = bot.x;
+        ai.lastCheckY = bot.y;
+        ai.stuckCheckAt = now + 1600;
+      }
+
+      // 1. Heal if wounded and safe
+      if (!bot.healingItem && bot.hp < 62) {
+        if (bot.heals.medkit > 0) this.useHealingItem(bot, 'medkit');
+        else if (bot.heals.bandage > 0) this.useHealingItem(bot, 'bandage');
+      } else if (!bot.healingItem && bot.boost < 30 && bot.heals.soda > 0) {
+        this.useHealingItem(bot, 'soda');
+      }
+
+      // 2. Find closest VISIBLE enemy (respecting bushes, clouds & smoke!)
+      let enemy = null;
+      let enemyDist = 560;
+      for (const other of allPlayers) {
+        if (other.id === bot.id || !other.isAlive) continue;
+        const d = distance(bot.x, bot.y, other.x, other.y);
+        if (d > enemyDist) continue;
+        // Respect stealth: bots can't see players hiding in clouds/smoke/bushes unless shooting or very close
+        const hiddenInBush = this.bushes.some(b => distance(other.x, other.y, b.x, b.y) < b.radius);
+        if ((other.inCloud || hiddenInBush) && !other.isShooting && d > 110) continue;
+        enemyDist = d;
+        enemy = other;
+      }
+
+      // 3. Check zone urgency
+      const distToZoneCenter = this.zone ? distance(bot.x, bot.y, this.zone.x, this.zone.y) : 0;
+      const outsideOrEdge = this.mode === 'battle_royale' && this.zone && (distToZoneCenter > this.zone.currentRadius * 0.84);
+
+      const hasGun = Boolean(bot.weapons.primary && !bot.weapons.primary.isMelee);
+      const activeW = bot.weapons[bot.activeSlot];
+      if (hasGun && bot.activeSlot === 'melee') {
+        bot.activeSlot = 'primary';
+      }
+      // Give bots gentle reserve ammo so they stay fun opponents
+      if (hasGun && activeW && activeW.ammoType && (bot.ammo[activeW.ammoType] || 0) < 15) {
+        bot.ammo[activeW.ammoType] = 30;
+      }
+
+      // Priority A: Flee Red Zone toward targetX/targetY
+      if (outsideOrEdge) {
+        const ang = Math.atan2((this.zone.targetY || this.zone.y) - bot.y, (this.zone.targetX || this.zone.x) - bot.x);
+        bot.movement = { x: Math.cos(ang), y: Math.sin(ang) };
+        bot.angle = ang;
+        bot.isShooting = false;
+        bot.isBoosting = Boolean(bot.scooterId);
+        // Hop on nearby scooter when running from zone!
+        if (!bot.scooterId && this.features.scooters) {
+          this.tryMountNearbyScooter(bot);
+        }
+        continue;
+      }
+
+      // Priority B: Grab nearby loot or open airdrop
+      if (!bot.scooterId) {
+        this.tryOpenNearbyAirdrop(bot);
+      }
+      let wantLoot = null;
+      let wantLootDist = hasGun ? 180 : 420;
+      for (const item of this.loot) {
+        const needed =
+          (!hasGun && item.type === 'weapon') ||
+          (item.type === 'vest' && item.level > bot.vestLevel) ||
+          (item.type === 'helmet' && item.level > bot.helmetLevel) ||
+          (item.type === 'heal' && (bot.heals[item.itemKey] || 0) < 2) ||
+          (item.type === 'weapon' && (item.itemKey === 'awm' || item.itemKey === 'rpg'));
+        if (!needed) continue;
+        const d = distance(bot.x, bot.y, item.x, item.y);
+        if (d < wantLootDist) {
+          wantLootDist = d;
+          wantLoot = item;
+        }
+      }
+
+      if (wantLoot && (!enemy || !hasGun)) {
+        if (bot.scooterId && wantLootDist < 120) this.dismountScooter(bot);
+        const ang = Math.atan2(wantLoot.y - bot.y, wantLoot.x - bot.x);
+        bot.movement = { x: Math.cos(ang), y: Math.sin(ang) };
+        bot.angle = ang;
+        bot.isShooting = false;
+        if (wantLootDist <= 75) {
+          this.pickupNearestLoot(bot);
+        }
+        continue;
+      }
+
+      // Priority C: Engage enemy!
+      if (enemy && (hasGun || enemyDist < 140)) {
+        if (bot.scooterId) this.dismountScooter(bot);
+        const toEnemy = Math.atan2(enemy.y - bot.y, enemy.x - bot.x);
+        // Fair human-like slight aim variance
+        bot.angle = toEnemy + (Math.random() - 0.5) * 0.14;
+        const desiredDist = hasGun ? 240 : 45;
+        let moveAng = toEnemy;
+        if (enemyDist < desiredDist * 0.7) {
+          moveAng = toEnemy + Math.PI + ai.strafeDir * 0.6;
+        } else if (enemyDist < desiredDist * 1.4) {
+          moveAng = toEnemy + ai.strafeDir * (Math.PI / 2);
+        }
+        bot.movement = { x: Math.cos(moveAng), y: Math.sin(moveAng) };
+        bot.isShooting = enemyDist < (hasGun ? 520 : 85);
+        continue;
+      }
+
+      // Priority D: Roam toward safe zone / airdrops / POIs
+      bot.isShooting = false;
+      bot.isBoosting = false;
+      const distRoam = distance(bot.x, bot.y, ai.roamX, ai.roamY);
+      if (distRoam < 110) {
+        const zR = Math.max(250, (this.zone?.currentRadius || 1500) * 0.7);
+        const rAng = Math.random() * Math.PI * 2;
+        const rDist = Math.sqrt(Math.random()) * zR;
+        ai.roamX = Math.max(420, Math.min(MAP_SIZE - 420, (this.zone?.x || MAP_SIZE / 2) + Math.cos(rAng) * rDist));
+        ai.roamY = Math.max(420, Math.min(MAP_SIZE - 420, (this.zone?.y || MAP_SIZE / 2) + Math.sin(rAng) * rDist));
+      }
+      const rAng = Math.atan2(ai.roamY - bot.y, ai.roamX - bot.x);
+      bot.movement = { x: Math.cos(rAng), y: Math.sin(rAng) };
+      bot.angle = rAng;
     }
   }
 
@@ -1095,10 +1770,21 @@ export class SurvivalSession {
     this._dtScale = dtScale;
     this.tickCount++;
 
-    const events = [];
+    const events = this._pendingEvents || [];
+    this._pendingEvents = [];
 
-    // 1. Update Safe Zone
+    // 1. Update Safe Zone, Airdrops, Bombardment & AI Bots
     this.updateZone(now);
+    this.updateAirdrops(now, dt, events);
+    this.updateBombardment(now, dt, events);
+    this.updateBots(now);
+
+    // Clean expired smoke clouds
+    for (let i = this.smokeClouds.length - 1; i >= 0; i--) {
+      if (now >= this.smokeClouds[i].expiresAt) {
+        this.smokeClouds.splice(i, 1);
+      }
+    }
 
     // 2. Process Players Movement & State
     for (const p of Object.values(this.players)) {
@@ -1153,20 +1839,112 @@ export class SurvivalSession {
         }
       }
 
-      // Base agile speed (6.8 pixels per 40ms baseline tick, delta-time scaled for smooth consistent movement)
+      // Electric 3D Scooter riding physics (Feature A)
+      let activeScooter = null;
+      if (p.scooterId && this.features.scooters) {
+        activeScooter = this.scooters.find(s => s.id === p.scooterId && s.hp > 0);
+        if (!activeScooter) {
+          p.scooterId = null;
+        } else {
+          const onRoad = this.isOnRoad(p.x, p.y);
+          speedMultiplier = onRoad ? 2.15 : 1.85;
+          if (inWater) speedMultiplier *= 0.65;
+          const isMoving = Math.abs(p.movement.x) > 0.05 || Math.abs(p.movement.y) > 0.05;
+          if (p.isBoosting && isMoving && activeScooter.boost > 2) {
+            speedMultiplier *= 1.32;
+            activeScooter.boost = Math.max(0, activeScooter.boost - 1.65 * dtScale);
+          } else {
+            activeScooter.boost = Math.min(100, activeScooter.boost + 0.55 * dtScale);
+          }
+          if (isMoving) {
+            activeScooter.angle = Math.atan2(p.movement.y, p.movement.x);
+          }
+        }
+      }
+
+      // Base agile speed (6.8 pixels per 40ms baseline tick, delta-time scaled)
       const moveSpeed = 6.8 * speedMultiplier * dtScale;
-      const targetMoveX = p.movement.x * moveSpeed;
-      const targetMoveY = p.movement.y * moveSpeed;
+      let targetMoveX = p.movement.x * moveSpeed + (p.knockVx || 0) * dtScale;
+      let targetMoveY = p.movement.y * moveSpeed + (p.knockVy || 0) * dtScale;
+      if (p.knockVx) p.knockVx *= Math.pow(0.82, dtScale);
+      if (p.knockVy) p.knockVy *= Math.pow(0.82, dtScale);
+      if (Math.abs(p.knockVx) < 0.15) p.knockVx = 0;
+      if (Math.abs(p.knockVy) < 0.15) p.knockVy = 0;
 
-      // Axis-separated movement: First apply X, resolve collisions to allow smooth wall sliding
+      // Airborne Jump Pad / Impulse arc physics (Feature 2 & 5)
+      if (p.airborne) {
+        const elapsed = now - p.airborne.startTime;
+        const frac = elapsed / Math.max(1, p.airborne.duration);
+        if (frac >= 1) {
+          p.z = 0;
+          p.airborne = null;
+          this.resolveAllObstacleCollisions(p);
+        } else {
+          p.z = Math.sin(frac * Math.PI) * p.airborne.peakHeight;
+          targetMoveX += p.airborne.vx * dtScale;
+          targetMoveY += p.airborne.vy * dtScale;
+        }
+      } else {
+        p.z = 0;
+      }
+
+      const flyingHigh = p.z > 52;
+
+      // Axis-separated movement: First apply X, resolve collisions (fly OVER obstacles when high on jump pad!)
       p.x += targetMoveX;
-      p.x = Math.max(p.radius, Math.min(MAP_SIZE - p.radius, p.x));
-      this.resolveAllObstacleCollisions(p);
+      p.x = Math.max(p.radius + 8, Math.min(MAP_SIZE - p.radius - 8, p.x));
+      if (!flyingHigh) this.resolveAllObstacleCollisions(p);
 
-      // Next apply Y, resolve collisions to allow smooth wall sliding
+      // Next apply Y, resolve collisions
       p.y += targetMoveY;
-      p.y = Math.max(p.radius, Math.min(MAP_SIZE - p.radius, p.y));
-      this.resolveAllObstacleCollisions(p);
+      p.y = Math.max(p.radius + 8, Math.min(MAP_SIZE - p.radius - 8, p.y));
+      if (!flyingHigh) this.resolveAllObstacleCollisions(p);
+
+      // Sync scooter position & ramming knockback!
+      if (activeScooter) {
+        activeScooter.x = p.x;
+        activeScooter.y = p.y;
+        const speedNow = Math.hypot(targetMoveX, targetMoveY);
+        if (speedNow > 8.5 && now - (activeScooter.lastRamAt || 0) > 750 && !flyingHigh) {
+          for (const other of Object.values(this.players)) {
+            if (other.id === p.id || !other.isAlive || now < other.invulnerableUntil) continue;
+            if (distance(p.x, p.y, other.x, other.y) < p.radius + other.radius + 10) {
+              activeScooter.lastRamAt = now;
+              const ramAng = Math.atan2(other.y - p.y, other.x - p.x);
+              other.knockVx = Math.cos(ramAng) * 16;
+              other.knockVy = Math.sin(ramAng) * 16;
+              this.damagePlayer(other, 18, p, 'scooter', events);
+              events.push({ type: 'scooter_ram', x: other.x, y: other.y });
+              break;
+            }
+          }
+        }
+      }
+
+      // Jump Pad Trigger (Feature 2)
+      if (this.features.jumpPads && !p.airborne && now >= (p.jumpPadCooldownUntil || 0)) {
+        for (const pad of this.jumpPads) {
+          if (distance(p.x, p.y, pad.x, pad.y) <= pad.radius) {
+            const hasDir = Math.abs(p.movement.x) > 0.05 || Math.abs(p.movement.y) > 0.05;
+            const launchAng = hasDir ? Math.atan2(p.movement.y, p.movement.x) : p.angle;
+            p.airborne = {
+              startTime: now,
+              duration: 920,
+              vx: Math.cos(launchAng) * 16.5,
+              vy: Math.sin(launchAng) * 16.5,
+              peakHeight: 195
+            };
+            p.jumpPadCooldownUntil = now + 1350;
+            events.push({ type: 'jump_pad', x: pad.x, y: pad.y, playerId: p.id });
+            break;
+          }
+        }
+      }
+
+      // Clear expired emote
+      if (p.activeEmote && now >= p.activeEmote.until) {
+        p.activeEmote = null;
+      }
 
       // Weapon reload completion
       const active = p.weapons[p.activeSlot];
@@ -1194,8 +1972,8 @@ export class SurvivalSession {
         p.healingItem = null;
       }
 
-      // Safe Zone Damage (Alan Modu)
-      if (this.mode === 'battle_royale') {
+      // Safe Zone Damage (Alan Modu — disabled during Victory Lap so champion doesn't die celebrating!)
+      if (this.mode === 'battle_royale' && !this.victoryPhase) {
         const distFromCenter = distance(p.x, p.y, this.zone.x, this.zone.y);
         if (distFromCenter > this.zone.currentRadius) {
           const dmg = (this.zone.damagePerSecond * dt);
@@ -1207,8 +1985,8 @@ export class SurvivalSession {
         }
       }
 
-      // Weapon Firing
-      if (p.isShooting && active && !active.isReloading) {
+      // Weapon Firing (Disabled while riding scooter for balance!)
+      if (p.isShooting && !p.scooterId && active && !active.isReloading) {
         if (active.isMelee) {
           // Punch
           if (now - p.lastShootTime >= active.fireDelay) {
@@ -1279,7 +2057,9 @@ export class SurvivalSession {
                 damage: active.damage,
                 rangeLeft: active.range,
                 weaponId: active.id,
-                color: active.color || '#fbbf24'
+                color: active.color || '#fbbf24',
+                isExplosive: Boolean(active.isExplosive),
+                blastRadius: active.blastRadius || 0
               });
             }
 
@@ -1408,12 +2188,34 @@ export class SurvivalSession {
         }
       }
 
+      // Check bullet hit on scooters (Feature A)
+      if (!destroyed && this.features.scooters) {
+        for (const sc of this.scooters) {
+          if (sc.hp <= 0 || sc.riderId === b.shooterId) continue;
+          if (distance(b.x, b.y, sc.x, sc.y) <= 24) {
+            destroyed = true;
+            sc.hp -= b.damage;
+            if (sc.hp <= 0) {
+              sc.hp = 0;
+              if (sc.riderId && this.players[sc.riderId]) {
+                this.dismountScooter(this.players[sc.riderId]);
+              }
+              this.explodeGrenadeAt(sc.x, sc.y, b.shooterId, 110, 65, events);
+            }
+            break;
+          }
+        }
+      }
+
       if (destroyed) {
+        if (b.isExplosive) {
+          this.explodeGrenadeAt(b.x, b.y, b.shooterId, b.blastRadius || 145, b.damage || 105, events);
+        }
         this.bullets.splice(i, 1);
       }
     }
 
-    // 3b. Update Drifting Fog Clouds & Stealth
+    // 3b. Update Drifting Fog Clouds & Stealth (Includes Tactical Smoke Clouds!)
     for (const c of this.clouds) {
       c.x += c.vx * dtScale;
       c.y += c.vy * dtScale;
@@ -1423,38 +2225,46 @@ export class SurvivalSession {
       if (c.y < -350) c.y = MAP_SIZE + 350;
     }
 
-    // Determine if each alive player is concealed inside a drifting cloud
+    // Determine if each alive player is concealed inside a drifting cloud OR smoke cloud
     for (const p of Object.values(this.players)) {
-      p.inCloud = p.isAlive && this.clouds.some(c => distance(p.x, p.y, c.x, c.y) <= c.radius * 0.95);
+      const inNaturalCloud = this.clouds.some(c => distance(p.x, p.y, c.x, c.y) <= c.radius * 0.95);
+      const inSmoke = this.smokeClouds.some(sc => distance(p.x, p.y, sc.x, sc.y) <= sc.radius * 0.92);
+      p.inCloud = p.isAlive && (inNaturalCloud || inSmoke);
     }
 
-    // 3c. Update Thrown Grenades (Flying / Ticking / Fuse Detonation)
+    // 3c. Update Thrown Grenades (Frag, Smoke & Impulse!)
     for (let i = this.thrownGrenades.length - 1; i >= 0; i--) {
       const g = this.thrownGrenades[i];
 
       if (g.landTime && now < g.landTime) {
-        // Airborne trajectory: smooth lerp from start to target
         const flightDuration = Math.max(1, g.landTime - g.startTime);
         const t = Math.min(1, Math.max(0, (now - g.startTime) / flightDuration));
         g.x = g.startX + (g.targetX - g.startX) * t;
         g.y = g.startY + (g.targetY - g.startY) * t;
       } else {
-        // Landed on ground at target spot!
         g.isLanded = true;
         if (g.targetX !== undefined) {
           g.x = g.targetX;
           g.y = g.targetY;
-        } else {
-          g.x += g.vx || 0;
-          g.y += g.vy || 0;
-          if (g.vx) g.vx *= 0.92;
-          if (g.vy) g.vy *= 0.92;
         }
       }
 
-      // Detonation check: when fuse timer hits 0
       if (now >= g.fuseEndTime) {
-        this.explodeGrenadeAt(g.x, g.y, g.shooterId, g.radius || 130, g.damage || 100, events);
+        if (g.kind === 'smoke') {
+          this.smokeClouds.push({
+            id: `smoke_${g.id}`,
+            x: Math.round(g.x),
+            y: Math.round(g.y),
+            radius: g.radius || 185,
+            createdAt: now,
+            expiresAt: now + 13000
+          });
+          events.push({ type: 'smoke_pop', x: g.x, y: g.y, radius: g.radius || 185 });
+        } else if (g.kind === 'impulse') {
+          this.applyImpulseExplosion(g.x, g.y, g.radius || 175, events);
+        } else {
+          this.explodeGrenadeAt(g.x, g.y, g.shooterId, g.radius || 130, g.damage || 100, events);
+        }
         this.thrownGrenades.splice(i, 1);
       }
     }
@@ -1463,13 +2273,32 @@ export class SurvivalSession {
     this.obstacles = this.obstacles.filter(ob => ob.hp > 0);
     this.circularObstacles = this.circularObstacles.filter(cob => cob.hp > 0);
 
-    // 4. Check End Game Conditions
+    // 4. Check End Game Conditions (with 4.8s Victory Lap Celebration in Battle Royale!)
     if (this.mode === 'battle_royale') {
       const allList = Object.values(this.players);
       const aliveList = allList.filter(p => p.isAlive);
-      if (allList.length > 1 && aliveList.length <= 1) {
-        this.isGameOver = true;
-        this.leaderboard = this.buildLeaderboard();
+
+      if (this.victoryPhase) {
+        if (now >= this.victoryPhase.endsAt) {
+          this.isGameOver = true;
+          this.leaderboard = this.buildLeaderboard();
+        }
+      } else if (allList.length > 1 && aliveList.length <= 1) {
+        const champ = aliveList[0] || null;
+        this.victoryPhase = {
+          winnerId: champ?.id || null,
+          winnerName: champ?.name || 'Şampiyon',
+          winnerAvatar: champ?.avatar || '🏆',
+          startedAt: now,
+          endsAt: now + 4800
+        };
+        events.push({
+          type: 'victory_lap',
+          winnerId: champ?.id || null,
+          winnerName: champ?.name || 'Şampiyon',
+          x: champ?.x || MAP_SIZE / 2,
+          y: champ?.y || MAP_SIZE / 2
+        });
       } else if (allList.length === 1 && aliveList.length === 0) {
         this.isGameOver = true;
         this.leaderboard = this.buildLeaderboard();
@@ -1608,6 +2437,9 @@ export class SurvivalSession {
 
   eliminatePlayer(victim, killer, weaponId, events) {
     victim.isAlive = false;
+    this.dismountScooter(victim);
+    this.eliminationCounter = (this.eliminationCounter || 0) + 1;
+    victim.eliminationOrder = this.eliminationCounter;
 
     if (killer && killer.id !== victim.id) {
       killer.kills += 1;
@@ -1692,9 +2524,11 @@ export class SurvivalSession {
       playerId: p.id,
       name: p.name,
       avatar: p.avatar,
+      isBot: Boolean(p.isBot),
       kills: p.kills,
       damageDealt: p.damageDealt || 0,
       isAlive: p.isAlive,
+      eliminationOrder: p.eliminationOrder || 0,
       scope: p.scope
     }));
 
@@ -1703,6 +2537,8 @@ export class SurvivalSession {
     } else {
       list.sort((a, b) => {
         if (a.isAlive !== b.isAlive) return a.isAlive ? -1 : 1;
+        // Last eliminated gets 2nd place, second-to-last gets 3rd, etc.!
+        if (b.eliminationOrder !== a.eliminationOrder) return b.eliminationOrder - a.eliminationOrder;
         if (b.kills !== a.kills) return b.kills - a.kills;
         return b.damageDealt - a.damageDealt;
       });
@@ -1737,10 +2573,14 @@ export class SurvivalSession {
       sessionId: this.sessionId,
       mode: this.mode,
       mapSize: this.mapSize,
+      features: this.features,
       staticObstacles: this.obstacles.filter(ob => ob.type !== 'crate'),
       staticCircular: this.circularObstacles.filter(cob => cob.type !== 'barrel'),
       bushes: this.bushes,
       ponds: this.ponds,
+      biomes: this.biomes,
+      roads: this.roads,
+      jumpPads: this.jumpPads,
       crates: this.obstacles.filter(ob => ob.type === 'crate'),
       barrels: this.circularObstacles.filter(cob => cob.type === 'barrel'),
       loot: this.loot
@@ -1749,8 +2589,10 @@ export class SurvivalSession {
 
   getTickState(forceAll = false) {
     const now = Date.now();
-    const isShrinking = this.zone ? this.zone.currentRadius > this.zone.targetRadius : false;
-    const timeUntilNext = this.zone?.nextPhaseTime ? Math.max(0, Math.ceil((this.zone.nextPhaseTime - now) / 1000)) : 0;
+    const isShrinking = Boolean(this.zone?.isShrinking);
+    const timeUntilNext = isShrinking
+      ? Math.max(0, Math.ceil(((this.zone.shrinkStartTime + this.zone.shrinkDuration) - now) / 1000))
+      : (this.zone?.nextPhaseTime ? Math.max(0, Math.ceil((this.zone.nextPhaseTime - now) / 1000)) : 0);
 
     // Periodic safety sync every 75 ticks (~3s) or immediately when mutated
     const periodicSync = forceAll || this.tickCount <= 1 || (this.tickCount % 75 === 0);
@@ -1759,9 +2601,18 @@ export class SurvivalSession {
       sessionId: this.sessionId,
       mode: this.mode,
       mapSize: this.mapSize,
+      features: this.features,
+      victoryPhase: this.victoryPhase ? {
+        winnerId: this.victoryPhase.winnerId,
+        winnerName: this.victoryPhase.winnerName,
+        winnerAvatar: this.victoryPhase.winnerAvatar,
+        remainingMs: Math.max(0, this.victoryPhase.endsAt - now)
+      } : null,
       zone: this.zone ? {
         x: Math.round(this.zone.x),
         y: Math.round(this.zone.y),
+        targetX: Math.round(this.zone.targetX ?? this.zone.x),
+        targetY: Math.round(this.zone.targetY ?? this.zone.y),
         currentRadius: Math.round(this.zone.currentRadius * 10) / 10,
         targetRadius: Math.round(this.zone.targetRadius * 10) / 10,
         phase: this.zone.phase,
@@ -1769,12 +2620,54 @@ export class SurvivalSession {
         timeUntilNext
       } : null,
       timeLeft: this.endTime ? Math.max(0, Math.ceil((this.endTime - now) / 1000)) : null,
+      scooters: this.features.scooters ? this.scooters.filter(s => s.hp > 0).map(s => ({
+        id: s.id,
+        x: Math.round(s.x * 10) / 10,
+        y: Math.round(s.y * 10) / 10,
+        angle: Math.round(s.angle * 100) / 100,
+        hp: Math.round(s.hp),
+        maxHp: s.maxHp,
+        boost: Math.round(s.boost),
+        riderId: s.riderId,
+        color: s.color
+      })) : [],
+      airdrops: this.features.airdrops ? this.airdrops.map(a => ({
+        id: a.id,
+        x: a.x,
+        y: a.y,
+        z: Math.round(a.z),
+        landed: a.landed,
+        opened: a.opened
+      })) : [],
+      smokeClouds: this.smokeClouds.map(sc => ({
+        id: sc.id,
+        x: sc.x,
+        y: sc.y,
+        radius: sc.radius,
+        remainingMs: Math.max(0, sc.expiresAt - now)
+      })),
+      bombardment: this.bombardment ? {
+        id: this.bombardment.id,
+        x: this.bombardment.x,
+        y: this.bombardment.y,
+        radius: this.bombardment.radius,
+        state: this.bombardment.state,
+        warnRemainingMs: Math.max(0, this.bombardment.warnEndTime - now),
+        shells: this.bombardment.shells.map(sh => ({
+          id: sh.id,
+          x: sh.x,
+          y: sh.y,
+          z: Math.round(sh.z),
+          impactRadius: sh.impactRadius
+        }))
+      } : null,
       bullets: this.bullets.map(b => ({
         x: Math.round(b.x * 10) / 10,
         y: Math.round(b.y * 10) / 10,
         vx: Math.round(b.vx * 10) / 10,
         vy: Math.round(b.vy * 10) / 10,
         color: b.color,
+        isExplosive: Boolean(b.isExplosive),
         hasRicocheted: Boolean(b.hasRicocheted)
       })),
       clouds: this.clouds.map(c => ({
@@ -1785,6 +2678,7 @@ export class SurvivalSession {
       })),
       thrownGrenades: this.thrownGrenades.map(g => ({
         id: g.id,
+        kind: g.kind || 'frag',
         x: Math.round(g.x * 10) / 10,
         y: Math.round(g.y * 10) / 10,
         startTime: g.startTime,
@@ -1797,8 +2691,11 @@ export class SurvivalSession {
         id: p.id,
         name: p.name,
         avatar: p.avatar,
+        hat: p.hat || 'none',
+        isBot: Boolean(p.isBot),
         x: Math.round(p.x * 10) / 10,
         y: Math.round(p.y * 10) / 10,
+        z: Math.round((p.z || 0) * 10) / 10,
         radius: p.radius,
         angle: Math.round(p.angle * 1000) / 1000,
         hp: Math.round(p.hp * 10) / 10,
@@ -1815,6 +2712,14 @@ export class SurvivalSession {
           melee: this.serializeWeapon(p.weapons.melee)
         },
         grenades: p.grenades || 0,
+        smokeGrenades: p.smokeGrenades || 0,
+        impulseGrenades: p.impulseGrenades || 0,
+        scooterId: p.scooterId || null,
+        activeEmote: p.activeEmote && now < p.activeEmote.until ? {
+          id: p.activeEmote.id,
+          icon: p.activeEmote.icon,
+          label: p.activeEmote.label
+        } : null,
         ammo: p.ammo,
         heals: p.heals,
         kills: p.kills,

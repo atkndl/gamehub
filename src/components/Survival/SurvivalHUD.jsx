@@ -26,7 +26,8 @@ function SurvivalHUD({
   onUseHeal,
   onPickup,
   onLeave,
-  killfeed = []
+  killfeed = [],
+  hideCenterDeathCard = false
 }) {
   const [pickupAlert, setPickupAlert] = useState(null);
   const prevInventoryRef = useRef(null);
@@ -170,8 +171,8 @@ function SurvivalHUD({
         </div>
       </div>
 
-      {/* CENTER DEATH NOTIFICATION (If dead in deathmatch or spectator) */}
-      {!isAlive && (
+      {/* CENTER DEATH NOTIFICATION (Hidden in 3D Free-Roam Spectator Mode so user can inspect the map freely) */}
+      {!isAlive && !hideCenterDeathCard && (
         <div className="self-center px-6 py-3 rounded-2xl bg-red-950/90 border border-red-500/60 backdrop-blur-md text-center shadow-2xl animate-bounce-subtle">
           <span className="text-red-400 font-heading font-black text-lg block">
             ELENDİN!
@@ -516,28 +517,34 @@ function SurvivalHUD({
 
         {/* BOTTOM RIGHT: High Visibility Weapons Arsenal & Ammo */}
         <div className="flex flex-col items-end gap-2 pointer-events-auto">
-          {/* Pickup Hint button - Yanındaki ganimeti ve tuşları gösterir */}
+          {/* Pickup / Interact Hint button - Yanındaki airdrop, scooter veya ganimeti gösterir */}
           {(() => {
-            const nearby = state?.loot?.find(item => Math.hypot(myPlayer.x - item.x, myPlayer.y - item.y) <= 80);
+            const nearbyDrop = state?.airdrops?.find(d => d.landed && !d.opened && Math.hypot(myPlayer.x - d.x, myPlayer.y - d.y) <= 95);
+            const nearbyLoot = state?.loot?.find(item => Math.hypot(myPlayer.x - item.x, myPlayer.y - item.y) <= 80);
+            const nearbyScooter = !myPlayer.scooterId && state?.scooters?.find(s => !s.riderId && Math.hypot(myPlayer.x - s.x, myPlayer.y - s.y) <= 92);
+            const hasHighlight = Boolean(nearbyDrop || nearbyLoot || nearbyScooter || myPlayer.scooterId);
             return (
               <button
                 type="button"
                 onClick={onPickup}
                 className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl border text-xs font-bold backdrop-blur-md shadow-lg transition active:scale-95 cursor-pointer ${
-                  nearby
+                  hasHighlight
                     ? 'bg-amber-500/20 border-amber-400 text-amber-300 ring-2 ring-amber-400/40 animate-pulse'
                     : 'bg-slate-900/85 hover:bg-slate-800 border-slate-700/80 text-slate-300'
                 }`}
               >
-                <Package className={`w-4 h-4 ${nearby ? 'text-amber-400' : 'text-slate-400'}`} />
+                <Package className={`w-4 h-4 ${hasHighlight ? 'text-amber-400' : 'text-slate-400'}`} />
                 <span>
-                  {nearby ? (
-                    <>
-                      <span className="font-mono font-black text-white mr-1">[F / E]</span>
-                      <span>Al: {nearby.name || nearby.itemKey || nearby.type}</span>
-                    </>
+                  {myPlayer.scooterId ? (
+                    <><span className="font-mono font-black text-white mr-1">[F / E]</span><span>🛴 Scooter'dan İn</span></>
+                  ) : nearbyDrop ? (
+                    <><span className="font-mono font-black text-white mr-1">[F / E]</span><span>📦 Airdrop Sandığını Aç!</span></>
+                  ) : nearbyLoot ? (
+                    <><span className="font-mono font-black text-white mr-1">[F / E]</span><span>Al: {nearbyLoot.name || nearbyLoot.itemKey || nearbyLoot.type}</span></>
+                  ) : nearbyScooter ? (
+                    <><span className="font-mono font-black text-white mr-1">[F / E]</span><span>🛴 Scooter'a Bin</span></>
                   ) : (
-                    <span>[F / E] Yerden Al</span>
+                    <span>[F / E] Yerden Al / Etkileş</span>
                   )}
                 </span>
               </button>

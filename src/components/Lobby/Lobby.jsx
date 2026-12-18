@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useGame } from '../../context/GameContext';
 import { useVoice } from '../../context/VoiceContext';
+import { SURVIVAL_HATS } from '../../../server/survivalLogic';
 import WordleConfigModal from './WordleConfigModal';
 import SnakeClassModal, { SNAKE_CLASSES } from '../Snake/SnakeClassModal';
 import SurvivalConfigModal from '../Survival/SurvivalConfigModal';
@@ -16,6 +17,11 @@ export default function Lobby() {
   const [snakeClassModalOpen, setSnakeClassModalOpen] = useState(false);
   const [survivalModalOpen, setSurvivalModalOpen] = useState(false);
   const [racingModalOpen, setRacingModalOpen] = useState(false);
+
+  // Preload Three.js Survival 3D bundle in background while in Lobby so match starts INSTANTLY (zero blue/loading wait!)
+  useEffect(() => {
+    import('../Survival3D/Survival3DGame').catch(() => {});
+  }, []);
 
   if (!room) return null;
 
@@ -515,17 +521,42 @@ export default function Lobby() {
                 <h3 className="font-heading font-black text-base text-slate-900 mb-0.5">
                   Survival 3D (Three.js)
                 </h3>
-                <p className="text-xs text-slate-500 mb-3">
-                  Aynı Taktiksel Mekanikler • 3D Grafikler & Dinamik Gölgeler
+                <p className="text-xs text-slate-500 mb-2.5">
+                  Scooter • Airdrop • Jump Pad • AI Botlar & Modüler Ayarlar
                 </p>
 
                 {/* Settings Pill */}
-                <div className="p-2.5 rounded-xl bg-cyan-50/60 border border-cyan-100 text-xs text-slate-700 font-semibold mb-4 flex items-center justify-between">
+                <div className="p-2 rounded-xl bg-cyan-50/60 border border-cyan-100 text-[11px] text-slate-700 font-semibold mb-2.5 flex items-center justify-between">
                   <span>{survivalConfig.mode === 'battle_royale' ? '🔥 Alan Modu' : '⚔️ Maç Modu'}</span>
                   <span className="text-cyan-300">•</span>
-                  <span>{survivalConfig.mode === 'deathmatch' ? `${Math.round(survivalConfig.matchDuration / 60)} Dk` : '3D Gaz Duvarı'}</span>
+                  <span>🤖 {survivalConfig.botCount ?? 5} Bot</span>
                   <span className="text-cyan-300">•</span>
-                  <span className="text-cyan-700 font-bold">Three.js 3D</span>
+                  <span className="text-cyan-700 font-bold">3D</span>
+                </div>
+
+                {/* Cute 3D Hat / Costume Picker (Feature 8) */}
+                <div className="mb-3 flex items-center justify-between gap-1 p-1.5 rounded-xl bg-slate-50 border border-slate-100">
+                  <span className="text-[10px] font-bold text-slate-500 pl-1">Şapka:</span>
+                  <div className="flex items-center gap-1">
+                    {Object.values(SURVIVAL_HATS).map(h => {
+                      const selected = (player?.survivalHat || 'none') === h.id;
+                      return (
+                        <button
+                          key={h.id}
+                          type="button"
+                          onClick={() => updateProfile({ survivalHat: h.id })}
+                          title={h.name}
+                          className={`w-6 h-6 rounded-lg flex items-center justify-center text-xs transition cursor-pointer ${
+                            selected
+                              ? 'bg-cyan-500 text-white shadow-xs scale-110 ring-2 ring-cyan-300'
+                              : 'bg-white hover:bg-cyan-50 border border-slate-200'
+                          }`}
+                        >
+                          {h.icon}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
 

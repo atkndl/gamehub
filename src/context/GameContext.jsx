@@ -171,6 +171,10 @@ export function GameProvider({ children }) {
       cache.staticCircular = staticData.staticCircular || [];
       cache.bushes = staticData.bushes || [];
       cache.ponds = staticData.ponds || [];
+      cache.biomes = staticData.biomes || [];
+      cache.roads = staticData.roads || [];
+      cache.jumpPads = staticData.jumpPads || [];
+      if (staticData.features) cache.features = staticData.features;
       if (Array.isArray(staticData.crates)) cache.crates = staticData.crates;
       if (Array.isArray(staticData.barrels)) cache.barrels = staticData.barrels;
       if (Array.isArray(staticData.loot)) cache.loot = staticData.loot;
@@ -185,6 +189,10 @@ export function GameProvider({ children }) {
           circularObstacles: cache.mergedCircular,
           bushes: cache.bushes,
           ponds: cache.ponds,
+          biomes: cache.biomes,
+          roads: cache.roads,
+          jumpPads: cache.jumpPads,
+          features: cache.features || survivalStateRef.current.features,
           loot: cache.loot
         };
         survivalStateRef.current = updated;
@@ -230,6 +238,10 @@ export function GameProvider({ children }) {
         circularObstacles: cache.mergedCircular,
         bushes: cache.bushes,
         ponds: cache.ponds,
+        biomes: cache.biomes || [],
+        roads: cache.roads || [],
+        jumpPads: cache.jumpPads || [],
+        features: st.features || cache.features || null,
         loot: cache.loot,
         _receivedAt: now
       };
@@ -238,7 +250,7 @@ export function GameProvider({ children }) {
       survivalStateRef.current = merged;
 
       // Throttle React HUD re-renders to ~10Hz (every 95ms), except urgent state changes!
-      let urgent = !prevState || merged.isGameOver || Array.isArray(st.loot);
+      let urgent = !prevState || merged.isGameOver || Boolean(merged.victoryPhase) !== Boolean(prevState?.victoryPhase) || Array.isArray(st.loot);
       if (!urgent && prevState && socket.id) {
         const prevMe = prevState.players?.find(p => p.id === socket.id);
         const curMe = merged.players?.find(p => p.id === socket.id);
@@ -248,6 +260,9 @@ export function GameProvider({ children }) {
           prevMe.activeSlot !== curMe.activeSlot ||
           prevMe.scope !== curMe.scope ||
           prevMe.grenades !== curMe.grenades ||
+          prevMe.smokeGrenades !== curMe.smokeGrenades ||
+          prevMe.impulseGrenades !== curMe.impulseGrenades ||
+          prevMe.scooterId !== curMe.scooterId ||
           Math.floor(prevMe.hp) !== Math.floor(curMe.hp) ||
           prevMe.weapons?.[prevMe.activeSlot]?.ammo !== curMe.weapons?.[curMe.activeSlot]?.ammo ||
           prevMe.weapons?.[prevMe.activeSlot]?.isReloading !== curMe.weapons?.[curMe.activeSlot]?.isReloading
@@ -264,6 +279,9 @@ export function GameProvider({ children }) {
 
     function handleSurvivalEvents(events) {
       if (!Array.isArray(events)) return;
+      try {
+        window.dispatchEvent(new CustomEvent('survival3d_events', { detail: events }));
+      } catch (e) {}
       events.forEach(evt => {
         if (evt.type === 'gunshot') {
           sound.playGunshot(evt.weaponId);

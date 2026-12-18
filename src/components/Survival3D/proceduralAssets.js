@@ -287,67 +287,134 @@ export function createFloorTileTexture() {
 
 // ==================== SHARED MATERIAL & GEOMETRY LIBRARY ====================
 
+export function createRoadTexture(style = 'cobble') {
+  const { canvas, ctx } = makeCanvas(256, 256);
+  if (style === 'cobble') {
+    ctx.fillStyle = '#a8a29e';
+    ctx.fillRect(0, 0, 256, 256);
+    for (let r = 0; r < 8; r++) {
+      const off = (r % 2) * 20;
+      for (let c = -1; c < 8; c++) {
+        ctx.fillStyle = (r + c) % 3 === 0 ? '#d6d3d1' : (r + c) % 2 === 0 ? '#c7c2be' : '#b8b2ac';
+        drawRoundedRectPath(ctx, c * 38 + off + 2, r * 32 + 2, 34, 28, 6);
+        ctx.fill();
+      }
+    }
+    ctx.strokeStyle = 'rgba(254, 243, 199, 0.55)';
+    ctx.lineWidth = 4;
+    ctx.setLineDash([18, 18]);
+    ctx.beginPath();
+    ctx.moveTo(128, 0);
+    ctx.lineTo(128, 256);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  } else {
+    ctx.fillStyle = '#d4a373';
+    ctx.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 400; i++) {
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(180, 120, 70, 0.28)' : 'rgba(253, 230, 138, 0.25)';
+      ctx.fillRect((i * 53) % 256, (i * 97) % 256, 5, 3);
+    }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+export function createAsphaltTexture() {
+  const { canvas, ctx } = makeCanvas(256, 256);
+  ctx.fillStyle = '#475569';
+  ctx.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 500; i++) {
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(30,41,59,0.35)' : 'rgba(148,163,184,0.22)';
+    ctx.fillRect((i * 41) % 256, (i * 83) % 256, 3, 3);
+  }
+  // Yellow port safety stripes on edges
+  ctx.fillStyle = '#facc15';
+  ctx.fillRect(0, 0, 256, 8);
+  ctx.fillRect(0, 248, 256, 8);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(3, 3);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 export function createSharedAssetLibrary() {
   const mats = {
-    darkMetal: new THREE.MeshStandardMaterial({ color: 0x263449, roughness: 0.32, metalness: 0.65 }),
-    gunmetal: new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.36, metalness: 0.58 }),
-    wood: new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.65, metalness: 0.05 }),
-    accent: new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45, metalness: 0.45 }),
-    holoBlue: new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.55 }),
-    scopePurple: new THREE.MeshStandardMaterial({ color: 0x9333ea, metalness: 0.55, roughness: 0.25, emissive: 0x6b21a8, emissiveIntensity: 0.4 }),
+    darkMetal: new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.28, metalness: 0.72 }),
+    gunmetal: new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.34, metalness: 0.62 }),
+    silverMetal: new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.24, metalness: 0.8 }),
+    wood: new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.62, metalness: 0.06 }),
+    oliveTactical: new THREE.MeshStandardMaterial({ color: 0x4d7c0f, roughness: 0.5, metalness: 0.22 }),
+    accent: new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.42, metalness: 0.48 }),
+    holoBlue: new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.65 }),
+    scopePurple: new THREE.MeshStandardMaterial({ color: 0x9333ea, metalness: 0.55, roughness: 0.22, emissive: 0x6b21a8, emissiveIntensity: 0.45 }),
+    goldMetal: new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.72, roughness: 0.22, emissive: 0xca8a04, emissiveIntensity: 0.3 }),
     fragGreen: new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.45, metalness: 0.2 }),
-    fragOrange: new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.4, metalness: 0.25, emissive: 0xc2410c, emissiveIntensity: 0.35 }),
+    fragOrange: new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.38, metalness: 0.25, emissive: 0xc2410c, emissiveIntensity: 0.4 }),
+    smokeGray: new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.4, metalness: 0.35, emissive: 0x64748b, emissiveIntensity: 0.25 }),
+    impulseCyan: new THREE.MeshStandardMaterial({ color: 0x22d3ee, roughness: 0.22, metalness: 0.35, emissive: 0x06b6d4, emissiveIntensity: 0.65 }),
     goldPin: new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.65, roughness: 0.25 }),
     ammoGreen: new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.55, metalness: 0.2 }),
     sodaCyan: new THREE.MeshStandardMaterial({ color: 0x22d3ee, metalness: 0.45, roughness: 0.2, emissive: 0x06b6d4, emissiveIntensity: 0.4 }),
     medWhite: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35 }),
     medRed: new THREE.MeshBasicMaterial({ color: 0xef4444 }),
-    lootDisc: new THREE.MeshBasicMaterial({ color: 0x0f172a, transparent: true, opacity: 0.60 }),
-    ringWeapon: new THREE.MeshBasicMaterial({ color: 0xfde047, side: THREE.DoubleSide, transparent: true, opacity: 0.90 }),
-    ringScope: new THREE.MeshBasicMaterial({ color: 0xc084fc, side: THREE.DoubleSide, transparent: true, opacity: 0.90 }),
-    ringArmor: new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide, transparent: true, opacity: 0.90 }),
-    ringGrenade: new THREE.MeshBasicMaterial({ color: 0xfb923c, side: THREE.DoubleSide, transparent: true, opacity: 0.90 }),
-    ringHeal: new THREE.MeshBasicMaterial({ color: 0x34d399, side: THREE.DoubleSide, transparent: true, opacity: 0.90 }),
+    lootDisc: new THREE.MeshBasicMaterial({ color: 0x0f172a, transparent: true, opacity: 0.62 }),
+    ringWeapon: new THREE.MeshBasicMaterial({ color: 0xfde047, side: THREE.DoubleSide, transparent: true, opacity: 0.92 }),
+    ringLegendary: new THREE.MeshBasicMaterial({ color: 0xf59e0b, side: THREE.DoubleSide, transparent: true, opacity: 0.96 }),
+    ringScope: new THREE.MeshBasicMaterial({ color: 0xc084fc, side: THREE.DoubleSide, transparent: true, opacity: 0.92 }),
+    ringArmor: new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide, transparent: true, opacity: 0.92 }),
+    ringGrenade: new THREE.MeshBasicMaterial({ color: 0xfb923c, side: THREE.DoubleSide, transparent: true, opacity: 0.92 }),
+    ringSmoke: new THREE.MeshBasicMaterial({ color: 0xe2e8f0, side: THREE.DoubleSide, transparent: true, opacity: 0.92 }),
+    ringImpulse: new THREE.MeshBasicMaterial({ color: 0x22d3ee, side: THREE.DoubleSide, transparent: true, opacity: 0.94 }),
+    ringHeal: new THREE.MeshBasicMaterial({ color: 0x34d399, side: THREE.DoubleSide, transparent: true, opacity: 0.92 }),
     armorLvl1: new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.4, metalness: 0.35 }),
     armorLvl2: new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.35, metalness: 0.4 }),
-    armorLvl3: new THREE.MeshStandardMaterial({ color: 0xfbbf24, roughness: 0.3, metalness: 0.5 })
+    armorLvl3: new THREE.MeshStandardMaterial({ color: 0xfbbf24, roughness: 0.28, metalness: 0.55 })
   };
 
   const geos = {
-    lootRing: new THREE.RingGeometry(16, 22, 24),
-    lootDisc: new THREE.CircleGeometry(16, 20),
-    scopeTube: new THREE.CylinderGeometry(4.5, 5.5, 19, 12),
-    vestBox: new THREE.BoxGeometry(17, 17, 11),
-    helmetDome: new THREE.SphereGeometry(10.5, 14, 12, 0, Math.PI * 2, 0, Math.PI * 0.65),
-    fragLoot: new THREE.DodecahedronGeometry(8.5, 1),
-    ammoBox: new THREE.BoxGeometry(17, 11, 13),
-    sodaCan: new THREE.CylinderGeometry(5.8, 5.8, 16, 12),
-    medBox: new THREE.BoxGeometry(17, 12, 15),
-    medCrossH: new THREE.BoxGeometry(9.5, 2.8, 15.5),
-    medCrossV: new THREE.BoxGeometry(2.8, 9.5, 15.5)
+    lootRing: new THREE.RingGeometry(17, 24, 24),
+    lootDisc: new THREE.CircleGeometry(17, 20),
+    scopeTube: new THREE.CylinderGeometry(4.8, 5.8, 20, 12),
+    vestBox: new THREE.BoxGeometry(18, 18, 12),
+    helmetDome: new THREE.SphereGeometry(11, 14, 12, 0, Math.PI * 2, 0, Math.PI * 0.65),
+    fragLoot: new THREE.DodecahedronGeometry(8.8, 1),
+    smokeLoot: new THREE.CylinderGeometry(5.5, 5.5, 16, 12),
+    impulseLoot: new THREE.OctahedronGeometry(9.5, 1),
+    ammoBox: new THREE.BoxGeometry(18, 12, 14),
+    sodaCan: new THREE.CylinderGeometry(6.0, 6.0, 17, 12),
+    medBox: new THREE.BoxGeometry(18, 13, 16),
+    medCrossH: new THREE.BoxGeometry(10, 3.0, 16.5),
+    medCrossV: new THREE.BoxGeometry(3.0, 10, 16.5)
   };
 
-  // Cache label SpriteMaterials by `${label}|${accentCss}`
+  // Cache crisp HIGH-CONTRAST 320x64 label SpriteMaterials (stays razor-sharp even when zoomed out 8x!)
   const labelCache = new Map();
   const getLootLabelMaterial = (labelText, accentCss) => {
     const key = `${labelText}|${accentCss}`;
     if (labelCache.has(key)) return labelCache.get(key);
 
     const canvas = document.createElement('canvas');
-    canvas.width = 256;
-    canvas.height = 50;
+    canvas.width = 320;
+    canvas.height = 64;
     const lctx = canvas.getContext('2d');
-    lctx.fillStyle = 'rgba(15, 23, 42, 0.86)';
-    drawRoundedRectPath(lctx, 10, 6, 236, 38, 14);
+    lctx.fillStyle = 'rgba(10, 16, 30, 0.92)';
+    drawRoundedRectPath(lctx, 8, 6, 304, 52, 18);
     lctx.fill();
     lctx.strokeStyle = accentCss;
-    lctx.lineWidth = 3.5;
+    lctx.lineWidth = 5;
     lctx.stroke();
-    lctx.font = '800 19px Inter, system-ui, sans-serif';
+
+    lctx.font = '900 25px Inter, system-ui, sans-serif';
     lctx.fillStyle = '#ffffff';
     lctx.textAlign = 'center';
     lctx.textBaseline = 'middle';
-    lctx.fillText((labelText || 'Eşya').slice(0, 18), 128, 26);
+    lctx.fillText((labelText || 'Eşya').slice(0, 19), 160, 33);
 
     const tex = new THREE.CanvasTexture(canvas);
     tex.colorSpace = THREE.SRGBColorSpace;
@@ -358,96 +425,175 @@ export function createSharedAssetLibrary() {
 
   const buildWeaponMesh = (weaponId, castShadow = true) => {
     const g = new THREE.Group();
-    const { darkMetal, gunmetal, wood, accent, holoBlue, scopePurple, fragGreen, goldPin } = mats;
+    const { darkMetal, gunmetal, silverMetal, wood, oliveTactical, accent, holoBlue, scopePurple, goldMetal, fragGreen, smokeGray, impulseCyan, fragOrange, goldPin } = mats;
 
     if (weaponId === 'm9') {
-      const slide = new THREE.Mesh(new THREE.BoxGeometry(16, 5, 4), darkMetal);
-      slide.position.set(14, 0, 0);
+      const slide = new THREE.Mesh(new THREE.BoxGeometry(17, 4.6, 3.8), silverMetal);
+      slide.position.set(14, 1.0, 0);
       g.add(slide);
-      const grip = new THREE.Mesh(new THREE.BoxGeometry(4.8, 7.5, 3.6), accent);
-      grip.position.set(8, -4, 0);
-      grip.rotation.z = 0.25;
+      const lower = new THREE.Mesh(new THREE.BoxGeometry(15, 2.4, 3.5), darkMetal);
+      lower.position.set(13, -1.6, 0);
+      g.add(lower);
+      const grip = new THREE.Mesh(new THREE.BoxGeometry(5.2, 8.2, 3.4), accent);
+      grip.position.set(7.5, -4.5, 0);
+      grip.rotation.z = 0.28;
       g.add(grip);
+      const muzzle = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.3, 4, 8), darkMetal);
+      muzzle.rotation.z = Math.PI / 2;
+      muzzle.position.set(23.5, 1.0, 0);
+      g.add(muzzle);
     } else if (weaponId === 'm870') {
-      const stock = new THREE.Mesh(new THREE.BoxGeometry(11, 5.5, 4.4), wood);
-      stock.position.set(6, -1, 0);
+      const stock = new THREE.Mesh(new THREE.BoxGeometry(13, 6.2, 4.6), wood);
+      stock.position.set(5, -1.2, 0);
+      stock.rotation.z = 0.1;
       g.add(stock);
-      const body = new THREE.Mesh(new THREE.BoxGeometry(14, 5.5, 4.8), darkMetal);
-      body.position.set(17, 0, 0);
+      const body = new THREE.Mesh(new THREE.BoxGeometry(15, 5.8, 5.0), darkMetal);
+      body.position.set(17, 0.2, 0);
       g.add(body);
-      const barrel = new THREE.Mesh(new THREE.CylinderGeometry(1.9, 1.9, 20, 10), gunmetal);
+      const barrel = new THREE.Mesh(new THREE.CylinderGeometry(2.0, 2.0, 23, 10), gunmetal);
       barrel.rotation.z = Math.PI / 2;
-      barrel.position.set(30, 1, 0);
+      barrel.position.set(32, 1.5, 0);
       g.add(barrel);
-      const pump = new THREE.Mesh(new THREE.BoxGeometry(9.5, 4.2, 4.8), wood);
-      pump.position.set(27, -1.6, 0);
+      const underTube = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 18, 8), silverMetal);
+      underTube.rotation.z = Math.PI / 2;
+      underTube.position.set(29, -1.4, 0);
+      g.add(underTube);
+      const pump = new THREE.Mesh(new THREE.BoxGeometry(11, 4.8, 5.2), wood);
+      pump.position.set(28, -1.7, 0);
       g.add(pump);
     } else if (weaponId === 'ak47') {
-      const stock = new THREE.Mesh(new THREE.BoxGeometry(11, 5.5, 4.2), wood);
-      stock.position.set(6, -1, 0);
-      g.add(stock);
-      const receiver = new THREE.Mesh(new THREE.BoxGeometry(15, 5.5, 4.6), darkMetal);
-      receiver.position.set(18, 0, 0);
-      g.add(receiver);
-      const handguard = new THREE.Mesh(new THREE.BoxGeometry(10, 4.5, 4.3), wood);
-      handguard.position.set(29, -0.3, 0);
-      g.add(handguard);
-      const barrel = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 14, 8), gunmetal);
-      barrel.rotation.z = Math.PI / 2;
-      barrel.position.set(38, 0.5, 0);
-      g.add(barrel);
-      const mag = new THREE.Mesh(new THREE.BoxGeometry(4.8, 10.5, 3.8), accent);
-      mag.position.set(22, -6.5, 0);
-      mag.rotation.z = -0.3;
-      g.add(mag);
-    } else if (weaponId === 'm4a1') {
-      const stock = new THREE.Mesh(new THREE.BoxGeometry(10, 5.8, 4.2), accent);
-      stock.position.set(6, 0, 0);
+      const stock = new THREE.Mesh(new THREE.BoxGeometry(13, 6.0, 4.2), wood);
+      stock.position.set(5, -1.0, 0);
+      stock.rotation.z = 0.12;
       g.add(stock);
       const receiver = new THREE.Mesh(new THREE.BoxGeometry(16, 5.8, 4.8), darkMetal);
-      receiver.position.set(18, 0, 0);
+      receiver.position.set(18, 0.2, 0);
       g.add(receiver);
-      const rail = new THREE.Mesh(new THREE.BoxGeometry(14, 4.5, 4.4), gunmetal);
-      rail.position.set(31, 0.2, 0);
-      g.add(rail);
-      const barrel = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.4, 10, 8), accent);
+      const handguard = new THREE.Mesh(new THREE.BoxGeometry(12, 4.8, 4.5), wood);
+      handguard.position.set(30, -0.1, 0);
+      g.add(handguard);
+      const gasTube = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 12, 8), gunmetal);
+      gasTube.rotation.z = Math.PI / 2;
+      gasTube.position.set(30, 2.4, 0);
+      g.add(gasTube);
+      const barrel = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 16, 8), darkMetal);
       barrel.rotation.z = Math.PI / 2;
-      barrel.position.set(41, 0.4, 0);
+      barrel.position.set(40, 0.5, 0);
       g.add(barrel);
-      const holo = new THREE.Mesh(new THREE.BoxGeometry(5.5, 3.4, 3.5), holoBlue);
-      holo.position.set(19, 4.0, 0);
+      const frontSight = new THREE.Mesh(new THREE.BoxGeometry(2.2, 4.5, 2.0), darkMetal);
+      frontSight.position.set(44, 2.6, 0);
+      g.add(frontSight);
+      const mag = new THREE.Mesh(new THREE.BoxGeometry(5.2, 12.5, 3.8), fragOrange);
+      mag.position.set(23, -7.2, 0);
+      mag.rotation.z = -0.34;
+      g.add(mag);
+    } else if (weaponId === 'm4a1') {
+      const stock = new THREE.Mesh(new THREE.BoxGeometry(11, 6.4, 4.4), accent);
+      stock.position.set(5, 0.2, 0);
+      g.add(stock);
+      const receiver = new THREE.Mesh(new THREE.BoxGeometry(17, 6.0, 5.0), darkMetal);
+      receiver.position.set(18, 0.2, 0);
+      g.add(receiver);
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(15, 4.8, 4.6), gunmetal);
+      rail.position.set(32, 0.4, 0);
+      g.add(rail);
+      const grip = new THREE.Mesh(new THREE.BoxGeometry(3.2, 6.2, 3.0), accent);
+      grip.position.set(31, -4.5, 0);
+      g.add(grip);
+      const barrel = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 1.7, 13, 10), accent);
+      barrel.rotation.z = Math.PI / 2;
+      barrel.position.set(43, 0.5, 0);
+      g.add(barrel);
+      const holo = new THREE.Mesh(new THREE.BoxGeometry(6.8, 4.2, 3.8), holoBlue);
+      holo.position.set(19, 4.6, 0);
       g.add(holo);
+      const mag = new THREE.Mesh(new THREE.BoxGeometry(4.5, 10, 3.4), gunmetal);
+      mag.position.set(22, -6.2, 0);
+      mag.rotation.z = -0.16;
+      g.add(mag);
     } else if (weaponId === 'mosin') {
-      const body = new THREE.Mesh(new THREE.BoxGeometry(28, 5.0, 4.2), wood);
+      const body = new THREE.Mesh(new THREE.BoxGeometry(31, 5.2, 4.4), wood);
       body.position.set(18, -0.4, 0);
       g.add(body);
-      const barrel = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.6, 24, 8), darkMetal);
+      const barrel = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.7, 26, 10), darkMetal);
       barrel.rotation.z = Math.PI / 2;
-      barrel.position.set(39, 0.8, 0);
+      barrel.position.set(41, 0.9, 0);
       g.add(barrel);
-      const scope = new THREE.Mesh(new THREE.CylinderGeometry(2.3, 2.0, 12.5, 10), scopePurple);
+      const scope = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.2, 15, 10), scopePurple);
       scope.rotation.z = Math.PI / 2;
-      scope.position.set(22, 4.4, 0);
+      scope.position.set(22, 4.8, 0);
       g.add(scope);
     } else if (weaponId === 'mp5') {
-      const body = new THREE.Mesh(new THREE.BoxGeometry(18, 5.4, 4.5), darkMetal);
-      body.position.set(17, 0, 0);
+      const stock = new THREE.Mesh(new THREE.BoxGeometry(9, 4.2, 3.6), accent);
+      stock.position.set(5, 0.5, 0);
+      g.add(stock);
+      const body = new THREE.Mesh(new THREE.BoxGeometry(19, 5.8, 4.8), darkMetal);
+      body.position.set(17, 0.2, 0);
       g.add(body);
-      const supp = new THREE.Mesh(new THREE.CylinderGeometry(2.0, 2.0, 9, 8), accent);
+      const supp = new THREE.Mesh(new THREE.CylinderGeometry(2.3, 2.3, 11, 10), gunmetal);
       supp.rotation.z = Math.PI / 2;
-      supp.position.set(29, 0.3, 0);
+      supp.position.set(31, 0.4, 0);
       g.add(supp);
-      const mag = new THREE.Mesh(new THREE.BoxGeometry(3.6, 9.5, 3.3), gunmetal);
-      mag.position.set(21, -6, 0);
-      mag.rotation.z = -0.2;
+      const redDot = new THREE.Mesh(new THREE.BoxGeometry(4.4, 2.8, 2.8), holoBlue);
+      redDot.position.set(17, 4.2, 0);
+      g.add(redDot);
+      const mag = new THREE.Mesh(new THREE.BoxGeometry(3.8, 11.5, 3.4), accent);
+      mag.position.set(22, -6.8, 0);
+      mag.rotation.z = -0.25;
       g.add(mag);
+    } else if (weaponId === 'awm') {
+      // Legendary Olive & Gold Airdrop Sniper Rifle!
+      const chassis = new THREE.Mesh(new THREE.BoxGeometry(30, 6.2, 4.8), oliveTactical);
+      chassis.position.set(18, -0.2, 0);
+      g.add(chassis);
+      const barrel = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 2.1, 28, 10), darkMetal);
+      barrel.rotation.z = Math.PI / 2;
+      barrel.position.set(44, 1.0, 0);
+      g.add(barrel);
+      const brake = new THREE.Mesh(new THREE.BoxGeometry(5.5, 4.2, 4.4), goldMetal);
+      brake.position.set(57, 1.0, 0);
+      g.add(brake);
+      const megaScope = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 2.5, 19, 12), goldMetal);
+      megaScope.rotation.z = Math.PI / 2;
+      megaScope.position.set(23, 5.8, 0);
+      g.add(megaScope);
+      const lens = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 2.4, 2, 10), holoBlue);
+      lens.rotation.z = Math.PI / 2;
+      lens.position.set(32.5, 5.8, 0);
+      g.add(lens);
+    } else if (weaponId === 'rpg') {
+      // Legendary Cartoon Mini Rocket Launcher!
+      const tube = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 4.2, 38, 12), oliveTactical);
+      tube.rotation.z = Math.PI / 2;
+      tube.position.set(20, 2.5, 0);
+      g.add(tube);
+      const exhaust = new THREE.Mesh(new THREE.CylinderGeometry(5.5, 3.8, 7, 10), darkMetal);
+      exhaust.rotation.z = Math.PI / 2;
+      exhaust.position.set(0, 2.5, 0);
+      g.add(exhaust);
+      const warhead = new THREE.Mesh(new THREE.ConeGeometry(5.4, 13, 12), fragOrange);
+      warhead.rotation.z = -Math.PI / 2;
+      warhead.position.set(44, 2.5, 0);
+      g.add(warhead);
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(4.6, 4.6, 4, 10), goldMetal);
+      band.rotation.z = Math.PI / 2;
+      band.position.set(34, 2.5, 0);
+      g.add(band);
     } else if (weaponId === 'grenade') {
-      const frag = new THREE.Mesh(new THREE.DodecahedronGeometry(6.2, 1), fragGreen);
+      const frag = new THREE.Mesh(new THREE.DodecahedronGeometry(6.5, 1), fragGreen);
       frag.position.set(17, 1, 5);
       g.add(frag);
       const pin = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.6, 3.2, 6), goldPin);
-      pin.position.set(17, 6.8, 5);
+      pin.position.set(17, 7.0, 5);
       g.add(pin);
+    } else if (weaponId === 'smoke') {
+      const can = new THREE.Mesh(new THREE.CylinderGeometry(4.5, 4.5, 12, 10), smokeGray);
+      can.position.set(17, 1, 5);
+      g.add(can);
+    } else if (weaponId === 'impulse') {
+      const orb = new THREE.Mesh(new THREE.OctahedronGeometry(6.8, 1), impulseCyan);
+      orb.position.set(17, 1, 5);
+      g.add(orb);
     }
 
     if (castShadow) {
@@ -459,29 +605,42 @@ export function createSharedAssetLibrary() {
   };
 
   const weaponPrototypes = {};
-  ['m9', 'm870', 'ak47', 'm4a1', 'mosin', 'mp5'].forEach(wId => {
+  ['m9', 'm870', 'ak47', 'm4a1', 'mosin', 'mp5', 'awm', 'rpg'].forEach(wId => {
     weaponPrototypes[wId] = buildWeaponMesh(wId, false);
   });
 
   const createLootMesh = (item) => {
     const group = new THREE.Group();
+    const isLegendary = item.itemKey === 'awm' || item.itemKey === 'rpg' || item.level === 3 || item.itemKey === '8x';
 
-    const ringMat = item.type === 'weapon'
+    const ringMat = isLegendary
+      ? mats.ringLegendary
+      : item.type === 'weapon'
       ? mats.ringWeapon
       : item.type === 'scope'
       ? mats.ringScope
       : (item.type === 'helmet' || item.type === 'vest')
       ? mats.ringArmor
+      : item.type === 'smoke'
+      ? mats.ringSmoke
+      : item.type === 'impulse'
+      ? mats.ringImpulse
       : item.type === 'grenade'
       ? mats.ringGrenade
       : mats.ringHeal;
 
-    const accentCss = item.type === 'weapon'
+    const accentCss = isLegendary
+      ? '#f59e0b'
+      : item.type === 'weapon'
       ? '#fde047'
       : item.type === 'scope'
       ? '#c084fc'
       : (item.type === 'helmet' || item.type === 'vest')
       ? '#38bdf8'
+      : item.type === 'smoke'
+      ? '#e2e8f0'
+      : item.type === 'impulse'
+      ? '#22d3ee'
       : item.type === 'grenade'
       ? '#fb923c'
       : '#34d399';
@@ -497,14 +656,14 @@ export function createSharedAssetLibrary() {
     group.add(disc);
 
     const propPivot = new THREE.Group();
-    propPivot.position.y = 16;
+    propPivot.position.y = 17;
     group.add(propPivot);
 
     if (item.type === 'weapon') {
       const proto = weaponPrototypes[item.itemKey] || weaponPrototypes.ak47;
       const wm = proto.clone();
-      wm.scale.set(0.84, 0.84, 0.84);
-      wm.position.set(-16, 0, 0);
+      wm.scale.set(0.92, 0.92, 0.92);
+      wm.position.set(-18, 0, 0);
       propPivot.add(wm);
     } else if (item.type === 'scope') {
       const tube = new THREE.Mesh(geos.scopeTube, mats.scopePurple);
@@ -518,6 +677,10 @@ export function createSharedAssetLibrary() {
       const helm = new THREE.Mesh(geos.helmetDome, aMat);
       helm.position.y = -2;
       propPivot.add(helm);
+    } else if (item.type === 'smoke') {
+      propPivot.add(new THREE.Mesh(geos.smokeLoot, mats.smokeGray));
+    } else if (item.type === 'impulse') {
+      propPivot.add(new THREE.Mesh(geos.impulseLoot, mats.impulseCyan));
     } else if (item.type === 'grenade') {
       propPivot.add(new THREE.Mesh(geos.fragLoot, mats.fragOrange));
     } else if (item.type === 'ammo') {
@@ -535,14 +698,15 @@ export function createSharedAssetLibrary() {
       }
     }
 
-    const { mat: labelMat } = getLootLabelMaterial(item.name || item.itemKey || 'Eşya', accentCss);
+    const displayLabel = item.icon ? `${item.icon} ${item.name || item.itemKey}` : (item.name || item.itemKey || 'Eşya');
+    const { mat: labelMat } = getLootLabelMaterial(displayLabel, accentCss);
     const labelSprite = new THREE.Sprite(labelMat);
-    labelSprite.scale.set(66, 13, 1);
-    labelSprite.position.set(0, 34, 0);
+    labelSprite.scale.set(78, 16, 1);
+    labelSprite.position.set(0, 36, 0);
     labelSprite.renderOrder = 5;
     group.add(labelSprite);
 
-    return { group, propPivot };
+    return { group, propPivot, labelSprite };
   };
 
   const dispose = () => {
@@ -763,6 +927,49 @@ export function createPlayerRig(player, isSelf, assetLib) {
   helmetMesh.castShadow = true;
   headPivot.add(helmetMesh);
 
+  // Cute Selectable Cosmetic 3D Hats (Feature 8: pirate, astronaut, ninja, chef, crown!)
+  const hatId = player.hat || 'none';
+  const hatGroup = new THREE.Group();
+  hatGroup.position.set(0, 9.5, 0);
+  if (hatId === 'crown') {
+    const crownBase = new THREE.Mesh(new THREE.CylinderGeometry(8.5, 7.2, 5.5, 8), makeMat({ color: 0xfacc15, metalness: 0.7, roughness: 0.25 }));
+    hatGroup.add(crownBase);
+    for (let k = 0; k < 5; k++) {
+      const ang = (k / 5) * Math.PI * 2;
+      const spike = new THREE.Mesh(new THREE.ConeGeometry(2.2, 5.0, 5), makeMat({ color: 0xfde047, metalness: 0.7, roughness: 0.25 }));
+      spike.position.set(Math.cos(ang) * 6.5, 4.2, Math.sin(ang) * 6.5);
+      hatGroup.add(spike);
+    }
+  } else if (hatId === 'pirate') {
+    const brim = new THREE.Mesh(new THREE.CylinderGeometry(14.5, 14.5, 2.2, 12), makeMat({ color: 0x1e293b, roughness: 0.75 }));
+    const top = new THREE.Mesh(new THREE.BoxGeometry(15, 7.5, 16), makeMat({ color: 0x0f172a, roughness: 0.75 }));
+    top.position.y = 4;
+    const emblem = new THREE.Mesh(new THREE.SphereGeometry(2.6, 8, 8), makeMat({ color: 0xfef08a, emissive: 0xf59e0b, emissiveIntensity: 0.35 }));
+    emblem.position.set(8.2, 4.5, 0);
+    hatGroup.add(brim, top, emblem);
+  } else if (hatId === 'chef') {
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(9.5, 9.5, 4.5, 12), makeMat({ color: 0xffffff, roughness: 0.6 }));
+    const puff = new THREE.Mesh(new THREE.SphereGeometry(11.5, 12, 10), makeMat({ color: 0xf8fafc, roughness: 0.65 }));
+    puff.position.y = 7.5;
+    puff.scale.set(1.05, 0.85, 1.05);
+    hatGroup.add(band, puff);
+  } else if (hatId === 'astronaut') {
+    const visor = new THREE.Mesh(
+      new THREE.SphereGeometry(14.8, 14, 12),
+      new THREE.MeshStandardMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.35, roughness: 0.1, metalness: 0.3, depthWrite: false })
+    );
+    visor.position.y = -8.5;
+    hatGroup.add(visor);
+  } else if (hatId === 'ninja') {
+    const headband = new THREE.Mesh(new THREE.TorusGeometry(12.2, 2.0, 8, 20), makeMat({ color: 0xef4444, roughness: 0.65 }));
+    headband.rotation.x = Math.PI / 2;
+    headband.position.y = -3.8;
+    const plate = new THREE.Mesh(new THREE.BoxGeometry(2.2, 3.6, 8.5), makeMat({ color: 0xcbd5e1, metalness: 0.8, roughness: 0.25 }));
+    plate.position.set(12.6, -3.8, 0);
+    hatGroup.add(headband, plate);
+  }
+  headPivot.add(hatGroup);
+
   // --- Articulated Arms / Hands (Shoulder pivots for smooth natural running swing!) ---
   const handGeo = new THREE.SphereGeometry(5.0, 10, 10);
   const sleeveMat = makeMat({ color: outfitColor, roughness: 0.52 });
@@ -793,7 +1000,7 @@ export function createPlayerRig(player, isSelf, assetLib) {
   torsoPivot.add(weaponGroup);
 
   const weaponMeshes = {};
-  ['m9', 'm870', 'ak47', 'm4a1', 'mosin', 'mp5', 'grenade'].forEach((wId) => {
+  ['m9', 'm870', 'ak47', 'm4a1', 'mosin', 'mp5', 'awm', 'rpg', 'grenade', 'smoke', 'impulse'].forEach((wId) => {
     const wm = assetLib.buildWeaponMesh(wId, true);
     wm.visible = false;
     weaponGroup.add(wm);
@@ -851,6 +1058,37 @@ export function createPlayerRig(player, isSelf, assetLib) {
   const nameplate = createNameplateSprite(`${player.avatar || ''} ${player.name || 'Oyuncu'}`, isSelf);
   root.add(nameplate.sprite);
 
+  // Cute Floating 3D Emote Bubble Sprite (Feature 8)
+  const emoteCanvas = document.createElement('canvas');
+  emoteCanvas.width = 256;
+  emoteCanvas.height = 84;
+  const emoteCtx = emoteCanvas.getContext('2d');
+  const emoteTex = new THREE.CanvasTexture(emoteCanvas);
+  emoteTex.colorSpace = THREE.SRGBColorSpace;
+  const emoteMat = new THREE.SpriteMaterial({ map: emoteTex, transparent: true, depthTest: false });
+  const emoteSprite = new THREE.Sprite(emoteMat);
+  emoteSprite.scale.set(84, 28, 1);
+  emoteSprite.position.set(0, 96, 0);
+  emoteSprite.visible = false;
+  emoteSprite.renderOrder = 14;
+  root.add(emoteSprite);
+
+  const drawEmote = (icon, label) => {
+    emoteCtx.clearRect(0, 0, 256, 84);
+    emoteCtx.fillStyle = 'rgba(255, 255, 255, 0.96)';
+    drawRoundedRectPath(emoteCtx, 12, 8, 232, 60, 22);
+    emoteCtx.fill();
+    emoteCtx.strokeStyle = '#f59e0b';
+    emoteCtx.lineWidth = 5;
+    emoteCtx.stroke();
+    emoteCtx.font = '900 24px Inter, system-ui, sans-serif';
+    emoteCtx.textAlign = 'center';
+    emoteCtx.textBaseline = 'middle';
+    emoteCtx.fillStyle = '#0f172a';
+    emoteCtx.fillText(`${icon} ${label}`, 128, 39);
+    emoteTex.needsUpdate = true;
+  };
+
   return {
     root,
     lowerBodyPivot,
@@ -863,6 +1101,7 @@ export function createPlayerRig(player, isSelf, assetLib) {
     rightArm,
     scarfTail,
     hairCap,
+    hatGroup,
     vestMesh,
     vestMat,
     helmetMesh,
@@ -874,6 +1113,11 @@ export function createPlayerRig(player, isSelf, assetLib) {
     waterRing,
     contactShadow,
     nameplate,
+    emoteSprite,
+    emoteTex,
+    emoteMat,
+    drawEmote,
+    lastEmoteId: null,
     stealthMaterials,
     walkPhase: 0,
     runBlend: 0,
@@ -882,4 +1126,144 @@ export function createPlayerRig(player, isSelf, assetLib) {
     prevX: player.x,
     prevZ: player.y
   };
+}
+
+// ==================== NEW 3D WORLD PROPS: SCOOTERS, AIRDROPS & JUMP PADS ====================
+
+export function createScooterMesh(colorHex = '#facc15') {
+  const g = new THREE.Group();
+  const bodyMat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.32, metalness: 0.35 });
+  const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6, metalness: 0.4 });
+  const tireMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.85 });
+  const lightMat = new THREE.MeshStandardMaterial({ color: 0xfef9c3, emissive: 0xfde047, emissiveIntensity: 1.0 });
+  const tailMat = new THREE.MeshStandardMaterial({ color: 0xf43f5e, emissive: 0xe11d48, emissiveIntensity: 0.9 });
+
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(34, 4.2, 13), bodyMat);
+  deck.position.set(0, 7.5, 0);
+  deck.castShadow = true;
+  g.add(deck);
+
+  const gripPad = new THREE.Mesh(new THREE.BoxGeometry(24, 1.2, 10), darkMat);
+  gripPad.position.set(-2, 10.0, 0);
+  g.add(gripPad);
+
+  const wheelGeo = new THREE.CylinderGeometry(6.2, 6.2, 4.8, 12);
+  const rearWheel = new THREE.Mesh(wheelGeo, tireMat);
+  rearWheel.rotation.x = Math.PI / 2;
+  rearWheel.position.set(-15, 6.2, 0);
+  g.add(rearWheel);
+
+  const frontWheel = new THREE.Mesh(wheelGeo, tireMat);
+  frontWheel.rotation.x = Math.PI / 2;
+  frontWheel.position.set(16, 6.2, 0);
+  g.add(frontWheel);
+
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(2.0, 2.3, 28, 10), darkMat);
+  stem.position.set(14, 21, 0);
+  stem.rotation.z = 0.22;
+  stem.castShadow = true;
+  g.add(stem);
+
+  const handlebar = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.6, 22, 8), bodyMat);
+  handlebar.rotation.x = Math.PI / 2;
+  handlebar.position.set(11, 34, 0);
+  g.add(handlebar);
+
+  const headlight = new THREE.Mesh(new THREE.SphereGeometry(2.8, 8, 8), lightMat);
+  headlight.position.set(15.5, 31, 0);
+  g.add(headlight);
+
+  const taillight = new THREE.Mesh(new THREE.BoxGeometry(2.2, 3.0, 7.0), tailMat);
+  taillight.position.set(-17.5, 8.2, 0);
+  g.add(taillight);
+
+  return g;
+}
+
+export function createAirdropMesh() {
+  const root = new THREE.Group();
+
+  const beamMat = new THREE.MeshBasicMaterial({
+    color: 0xfacc15,
+    transparent: true,
+    opacity: 0.24,
+    side: THREE.DoubleSide,
+    depthWrite: false
+  });
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(12, 24, 340, 12, 1, true), beamMat);
+  beam.position.y = 170;
+  root.add(beam);
+
+  const crateGroup = new THREE.Group();
+  root.add(crateGroup);
+
+  const boxMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.4, metalness: 0.25 });
+  const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.28, metalness: 0.65, emissive: 0xca8a04, emissiveIntensity: 0.3 });
+  const crate = new THREE.Mesh(new THREE.BoxGeometry(48, 42, 48), boxMat);
+  crate.position.y = 21;
+  crate.castShadow = true;
+  crate.receiveShadow = true;
+  crateGroup.add(crate);
+
+  const band1 = new THREE.Mesh(new THREE.BoxGeometry(51, 8, 51), goldMat);
+  band1.position.y = 21;
+  crateGroup.add(band1);
+  const band2 = new THREE.Mesh(new THREE.BoxGeometry(10, 44, 51), goldMat);
+  band2.position.y = 21;
+  crateGroup.add(band2);
+
+  const chuteGroup = new THREE.Group();
+  chuteGroup.position.y = 95;
+  const chuteMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6, side: THREE.DoubleSide });
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(52, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.52), chuteMat);
+  chuteGroup.add(dome);
+  const stripe = new THREE.Mesh(
+    new THREE.SphereGeometry(52.6, 14, 10, 0, Math.PI * 0.5, 0, Math.PI * 0.52),
+    new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.6, side: THREE.DoubleSide })
+  );
+  chuteGroup.add(stripe);
+  crateGroup.add(chuteGroup);
+
+  const landRing = new THREE.Mesh(
+    new THREE.RingGeometry(36, 46, 28),
+    new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide, transparent: true, opacity: 0.85 })
+  );
+  landRing.rotation.x = -Math.PI / 2;
+  landRing.position.y = 1.6;
+  root.add(landRing);
+
+  return { root, crateGroup, chuteGroup, beam, landRing };
+}
+
+export function createJumpPadMesh() {
+  const g = new THREE.Group();
+  const base = new THREE.Mesh(
+    new THREE.CylinderGeometry(42, 46, 7, 8),
+    new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.4, metalness: 0.6 })
+  );
+  base.position.y = 3.5;
+  base.receiveShadow = true;
+  g.add(base);
+
+  const glow = new THREE.Mesh(
+    new THREE.CylinderGeometry(34, 34, 8.5, 8),
+    new THREE.MeshStandardMaterial({
+      color: 0x22d3ee,
+      emissive: 0x06b6d4,
+      emissiveIntensity: 0.9,
+      roughness: 0.2
+    })
+  );
+  glow.position.y = 4.2;
+  g.add(glow);
+
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(24, 31, 24),
+    new THREE.MeshBasicMaterial({ color: 0xe0f2fe, side: THREE.DoubleSide, transparent: true, opacity: 0.9 })
+  );
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 14;
+  g.add(ring);
+
+  return { group: g, ring };
 }
