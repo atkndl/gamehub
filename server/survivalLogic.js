@@ -22,6 +22,39 @@ export const DEFAULT_SURVIVAL_FEATURES = {
   landmarks: true         // Dünya İkonları: Boğaz Köprüsü, Trevi Çeşmesi, Eyfel, Piramit, Pisa, Parthenon
 };
 
+export const SURVIVAL_THEMES = {
+  forest: {
+    id: 'forest',
+    name: 'Taktik Orman',
+    icon: '🌲',
+    subtitle: 'Çam ormanları, toprak yollar & askeri cephe',
+    bgClass: 'from-lime-700 via-emerald-800 to-stone-700'
+  },
+  desert: {
+    id: 'desert',
+    name: 'Çöl Fırtınası',
+    icon: '🏜️',
+    subtitle: 'Kızgın kum tepeleri, kaktüsler & paslı konteynerler',
+    bgClass: 'from-amber-500 via-orange-600 to-amber-800'
+  },
+  arctic: {
+    id: 'arctic',
+    name: 'Buzul Üssü',
+    icon: '❄️',
+    subtitle: 'Karlı çamlar, buz fırtınası & arktik karakol',
+    bgClass: 'from-sky-300 via-cyan-400 to-slate-600'
+  },
+  tropical: {
+    id: 'tropical',
+    name: 'Tropikal Ada',
+    icon: '🏝️',
+    subtitle: 'Klasik güneşli yeşil ada & turkuaz sahil',
+    bgClass: 'from-emerald-400 via-teal-400 to-sky-400'
+  }
+};
+
+export const SURVIVAL_THEME_IDS = Object.keys(SURVIVAL_THEMES);
+
 export const SURVIVAL_HATS = {
   none: { id: 'none', name: 'Standart', icon: '🧢' },
   pirate: { id: 'pirate', name: 'Korsan', icon: '🏴‍☠️' },
@@ -409,6 +442,12 @@ export class SurvivalSession {
     this.variant = config.variant || 'survival';
     this.mode = config.mode || 'battle_royale';
     this.matchDuration = config.matchDuration || 180;
+    this.themeId = SURVIVAL_THEMES[config.themeId] ? config.themeId : 'forest';
+    this.phase = (this.variant === 'survival3d' && !config.skipThemeSelect) ? 'theme_select' : 'playing';
+    this.rouletteTargetTheme = null;
+    this.rouletteStartedAt = 0;
+    this.rouletteDuration = 2600;
+    this.rouletteAutoStart = false;
     this.startTime = Date.now();
     this.lastTickTime = this.startTime;
     this.tickCount = 0;
@@ -2089,9 +2128,79 @@ export class SurvivalSession {
     }
   }
 
+  setTheme(themeId) {
+    if (this.phase !== 'theme_select') return false;
+    if (!SURVIVAL_THEMES[themeId]) return false;
+    this.themeId = themeId;
+    return true;
+  }
+
+  triggerThemeRoulette(autoStart = false) {
+    if (this.phase !== 'theme_select') return false;
+    const now = Date.now();
+    const others = SURVIVAL_THEME_IDS.filter(id => id !== this.themeId);
+    const pool = others.length > 0 && Math.random() < 0.8 ? others : SURVIVAL_THEME_IDS;
+    this.rouletteTargetTheme = pool[Math.floor(Math.random() * pool.length)];
+    this.rouletteAutoStart = Boolean(autoStart);
+    this.rouletteStartedAt = now;
+    this.phase = 'roulette';
+    return true;
+  }
+
+  launchMatch(now = Date.now()) {
+    if (this.phase === 'playing') return;
+    this.phase = 'playing';
+    this.startTime = now;
+    this.lastTickTime = now;
+    this.endTime = this.mode === 'deathmatch' ? now + this.matchDuration * 1000 : null;
+    if (this.zone) {
+      this.zone.nextPhaseTime = now + 18000;
+    }
+    this.nextAirdropTime = now + 17000;
+    this.nextBombardmentTime = now + 26000;
+    const dropIn = this.variant === 'survival3d';
+    for (const p of Object.values(this.players)) {
+      if (dropIn) {
+        p.z = 520;
+        p.isParachuting = true;
+        p.parachuteStartTime = now;
+        p.parachuteDuration = 3200;
+        p.parachuteStartHeight = 520;
+        p.invulnerableUntil = now + 4800;
+      } else {
+        p.invulnerableUntil = now + 3000;
+      }
+      if (p.botAi) {
+        p.botAi.nextThinkAt = now + 600 + Math.random() * 500;
+        p.botAi.stuckCheckAt = now + 1800;
+      }
+    }
+  }
+
   tick(now = Date.now()) {
     if (this.isGameOver) {
       return { gameOver: true, leaderboard: this.leaderboard, state: this.getTickState() };
+    }
+
+    const events = this._pendingEvents || [];
+    this._pendingEvents = [];
+
+    // Wait in live 3D Theme Selection / Roulette preview before launching parachute drop!
+    if (this.phase === 'theme_select') {
+      this.lastTickTime = now;
+      return { gameOver: false, state: this.getTickState(), events };
+    }
+    if (this.phase === 'roulette') {
+      this.lastTickTime = now;
+      if (now - this.rouletteStartedAt >= this.rouletteDuration) {
+        this.themeId = this.rouletteTargetTheme || this.themeId;
+        if (this.rouletteAutoStart) {
+          this.launchMatch(now);
+        } else {
+          this.phase = 'theme_select';
+        }
+      }
+      return { gameOver: false, state: this.getTickState(), events };
     }
 
     const dt = Math.min(0.08, Math.max(0.015, (now - this.lastTickTime) / 1000));
@@ -2099,9 +2208,6 @@ export class SurvivalSession {
     const dtScale = dt / 0.04; // Normalized to 25Hz baseline (40ms)
     this._dtScale = dtScale;
     this.tickCount++;
-
-    const events = this._pendingEvents || [];
-    this._pendingEvents = [];
 
     // 1. Update Safe Zone, Airdrops, Bombardment & AI Bots
     this.updateZone(now);
@@ -2975,6 +3081,11 @@ export class SurvivalSession {
 
     const payload = {
       sessionId: this.sessionId,
+      phase: this.phase || 'playing',
+      themeId: this.themeId || 'forest',
+      rouletteTargetTheme: this.rouletteTargetTheme,
+      rouletteStartedAt: this.phase === 'roulette' ? this.rouletteStartedAt : 0,
+      rouletteDuration: this.rouletteDuration,
       mode: this.mode,
       mapSize: this.mapSize,
       features: this.features,

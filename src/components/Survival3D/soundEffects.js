@@ -175,6 +175,17 @@ class Survival3DSoundEngine {
     this.playNoise(0.18, 650, 0.15, 'lowpass');
     this.playTone(135, 58, 0.14, 'sine', 0.13);
   }
+
+  playRouletteTick(pitch = 1) {
+    this.playTone(720 * pitch, 340 * pitch, 0.045, 'triangle', 0.15);
+  }
+
+  playRouletteWin() {
+    this.playTone(523, 523, 0.12, 'triangle', 0.15, 0);
+    this.playTone(659, 659, 0.12, 'triangle', 0.15, 0.09);
+    this.playTone(784, 784, 0.14, 'triangle', 0.17, 0.18);
+    this.playTone(1046, 1046, 0.3, 'sine', 0.19, 0.27);
+  }
 }
 
 export const survival3DSfx = new Survival3DSoundEngine();

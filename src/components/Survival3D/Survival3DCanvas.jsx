@@ -18,6 +18,7 @@ import {
 } from './proceduralAssets';
 import { survival3DSfx } from './soundEffects';
 import { buildAllLandmarks3D, updateLandmarks3D, disposeLandmarks3D } from './landmarks3D';
+import { getSurvivalThemePalette } from './survivalThemes';
 
 // Camera height & south offset per scope for smooth cinematic 3D zoom transitions
 const SCOPE_CAMERA = {
@@ -149,6 +150,8 @@ function Survival3DCanvas({
   spectatorFollowIdRef,
   sfxMutedRef,
   quality = IS_SAFARI ? 'performance' : 'balanced',
+  themeId = 'forest',
+  previewThemeId = null,
   onAim,
   onShoot,
   onStopShoot,
@@ -160,6 +163,7 @@ function Survival3DCanvas({
   const overlayRef = useRef(null);
   const [webglError, setWebglError] = useState(null);
   const [worldReady, setWorldReady] = useState(false);
+  const activeThemeId = previewThemeId || themeId || 'forest';
 
   const myPlayerIdRef = useRef(myPlayerId);
   myPlayerIdRef.current = myPlayerId;
@@ -213,9 +217,10 @@ function Survival3DCanvas({
       }
     }
 
+    const themePal = getSurvivalThemePalette(activeThemeId);
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x0c4a6e);
-    scene.fog = new THREE.FogExp2(0x7dd3fc, 0.00012);
+    scene.background = new THREE.Color(themePal.skyHex);
+    scene.fog = new THREE.FogExp2(themePal.fogHex, themePal.fogDensity);
 
     const initW = container.clientWidth || window.innerWidth || 1280;
     const initH = container.clientHeight || window.innerHeight || 720;
@@ -250,10 +255,10 @@ function Survival3DCanvas({
     const assetLib = createSharedAssetLibrary();
 
     // ==================== 2. SUNLIGHT & THROTTLED CRISP SHADOWS ====================
-    const hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x3f6212, 1.05);
+    const hemiLight = new THREE.HemisphereLight(themePal.hemiSky, themePal.hemiGround, themePal.hemiInt);
     scene.add(hemiLight);
 
-    const sunLight = new THREE.DirectionalLight(0xfff1d0, 1.85);
+    const sunLight = new THREE.DirectionalLight(themePal.sunColor, themePal.sunInt);
     sunLight.castShadow = preset.shadowsEnabled;
     sunLight.shadow.mapSize.width = preset.shadowSize;
     sunLight.shadow.mapSize.height = preset.shadowSize;
@@ -274,7 +279,7 @@ function Survival3DCanvas({
     scene.add(flashLight);
 
     // ==================== 3. LIGHTWEIGHT LAMBERT MATERIALS & SHARED GEOMETRIES ====================
-    const grassTex = createGrassTexture();
+    const grassTex = themePal.createGroundTex ? themePal.createGroundTex() : createGrassTexture();
     const concreteTex = createConcreteTexture();
     const crateTex = createCrateTexture();
     const barrelTex = createBarrelTexture();
@@ -284,30 +289,33 @@ function Survival3DCanvas({
     const asphaltTex = createAsphaltTexture();
 
     const containerMaterials = {};
+    let containerCounter = 0;
     const getContainerMaterial = (hex) => {
-      const key = hex || '#ef4444';
-      if (!containerMaterials[key]) {
-        containerMaterials[key] = new THREE.MeshLambertMaterial({ map: createContainerTexture(key) });
+      const themedHex = themePal.containerColors
+        ? themePal.containerColors[(containerCounter++) % themePal.containerColors.length]
+        : (hex || '#ef4444');
+      if (!containerMaterials[themedHex]) {
+        containerMaterials[themedHex] = new THREE.MeshLambertMaterial({ map: createContainerTexture(themedHex) });
       }
-      return containerMaterials[key];
+      return containerMaterials[themedHex];
     };
 
-    const concreteMat = new THREE.MeshLambertMaterial({ map: concreteTex });
-    const terracottaCapMat = new THREE.MeshLambertMaterial({ color: 0xc2410c });
+    const concreteMat = new THREE.MeshLambertMaterial({ map: concreteTex, color: themePal.concreteTint });
+    const terracottaCapMat = new THREE.MeshLambertMaterial({ color: themePal.roofCapHex });
     const lanternMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
-    const perimeterMat = new THREE.MeshLambertMaterial({ color: 0x92400e });
+    const perimeterMat = new THREE.MeshLambertMaterial({ color: themePal.perimeterHex });
     const barrelMat = new THREE.MeshLambertMaterial({ map: barrelTex });
     const barrelCapMat = new THREE.MeshLambertMaterial({ color: 0x991b1b });
-    const trunkMat = new THREE.MeshLambertMaterial({ color: 0x854d27 });
-    const rockMat = new THREE.MeshLambertMaterial({ color: 0x94a3b8, flatShading: true });
-    const mossCapMat = new THREE.MeshLambertMaterial({ color: 0x65a30d, flatShading: true });
-    const bushMat = new THREE.MeshLambertMaterial({ color: 0x22c55e, transparent: true, opacity: 0.90 });
-    const berryMat = new THREE.MeshBasicMaterial({ color: 0xf43f5e });
+    const trunkMat = new THREE.MeshLambertMaterial({ color: themePal.trunkHex });
+    const rockMat = new THREE.MeshLambertMaterial({ color: themePal.rockHex, flatShading: true });
+    const mossCapMat = new THREE.MeshLambertMaterial({ color: themePal.mossCapHex, flatShading: true });
+    const bushMat = new THREE.MeshLambertMaterial({ color: themePal.bushHex, transparent: true, opacity: 0.90 });
+    const berryMat = new THREE.MeshBasicMaterial({ color: themePal.berryHex });
     const floorMat = new THREE.MeshLambertMaterial({ map: floorTex });
     const cobbleMat = new THREE.MeshLambertMaterial({ map: cobbleTex });
     const dirtMat = new THREE.MeshLambertMaterial({ map: dirtTex });
     const asphaltMat = new THREE.MeshLambertMaterial({ map: asphaltTex });
-    const campGroundMat = new THREE.MeshLambertMaterial({ color: 0x365314 });
+    const campGroundMat = new THREE.MeshLambertMaterial({ color: themePal.campGroundHex });
     const tentMat1 = new THREE.MeshLambertMaterial({ color: 0xea580c });
     const tentMat2 = new THREE.MeshLambertMaterial({ color: 0x0284c7 });
     const fireEmberMat = new THREE.MeshBasicMaterial({ color: 0xf97316 });
@@ -316,11 +324,12 @@ function Survival3DCanvas({
     const crateMatDamaged = new THREE.MeshLambertMaterial({ map: crateTex, color: 0xd6c3b0 });
     const crateMatCritical = new THREE.MeshLambertMaterial({ map: crateTex, color: 0x9e836e });
 
-    const treeCanopyMats = [
-      new THREE.MeshLambertMaterial({ color: 0x22c55e, flatShading: true }),
-      new THREE.MeshLambertMaterial({ color: 0x16a34a, flatShading: true }),
-      new THREE.MeshLambertMaterial({ color: 0x4ade80, flatShading: true })
-    ];
+    const treeCanopyMats = themePal.treeCanopyHexes.map(
+      hex => new THREE.MeshLambertMaterial({ color: hex, flatShading: true })
+    );
+    const snowCapMat = new THREE.MeshLambertMaterial({ color: themePal.snowCapHex || 0xf1f5f9, flatShading: true });
+    const sharedPineConeGeo = new THREE.ConeGeometry(1, 1.45, 7);
+    const sharedCactusGeo = new THREE.CapsuleGeometry(0.45, 1.9, 4, 6);
 
     const cloudCoreOpaqueMat = new THREE.MeshLambertMaterial({
       color: 0xffffff, emissive: 0xe2e8f0, emissiveIntensity: 0.2,
@@ -463,7 +472,7 @@ function Survival3DCanvas({
     }
     const moteGeo = new THREE.BufferGeometry();
     moteGeo.setAttribute('position', new THREE.BufferAttribute(motePos, 3));
-    const moteMat = new THREE.PointsMaterial({ color: 0xfef3c7, size: 4.5, transparent: true, opacity: 0.55, depthWrite: false });
+    const moteMat = new THREE.PointsMaterial({ color: themePal.moteHex, size: themePal.moteSize, transparent: true, opacity: themePal.moteOpacity, depthWrite: false });
     const ambientMotes = new THREE.Points(moteGeo, moteMat);
     scene.add(ambientMotes);
 
@@ -619,8 +628,8 @@ function Survival3DCanvas({
       flashLight.intensity = 7.0;
     };
 
-    // ==================== 5. RED ZONE, BOMBARDMENT & GRENADE AIM PREVIEW (LOW OVERDRAW!) ====================
-    const zoneOuterGroundMat = new THREE.MeshBasicMaterial({ color: 0xdc2626, transparent: true, opacity: 0.36, side: THREE.DoubleSide, depthWrite: false });
+    // ==================== 5. RED/FROST ZONE, BOMBARDMENT & GRENADE AIM PREVIEW (LOW OVERDRAW!) ====================
+    const zoneOuterGroundMat = new THREE.MeshBasicMaterial({ color: themePal.zoneGroundHex, transparent: true, opacity: 0.34, side: THREE.DoubleSide, depthWrite: false });
     const zoneOuterGroundMesh = new THREE.Mesh(new THREE.RingGeometry(1.0, 35.0, 48), zoneOuterGroundMat);
     zoneOuterGroundMesh.rotation.x = -Math.PI / 2;
     zoneOuterGroundMesh.position.y = 2.4;
@@ -628,7 +637,7 @@ function Survival3DCanvas({
     zoneOuterGroundMesh.visible = false;
     scene.add(zoneOuterGroundMesh);
 
-    const zoneWallMat = new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.25, side: THREE.DoubleSide, depthWrite: false });
+    const zoneWallMat = new THREE.MeshBasicMaterial({ color: themePal.zoneWallHex, transparent: true, opacity: 0.25, side: THREE.DoubleSide, depthWrite: false });
     const zoneWallMesh = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 180, 48, 1, true), zoneWallMat);
     zoneWallMesh.position.y = 90;
     zoneWallMesh.visible = false;
@@ -636,7 +645,7 @@ function Survival3DCanvas({
 
     const zoneEdgeRing = new THREE.Mesh(
       new THREE.RingGeometry(0.991, 1.002, 48),
-      new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide, transparent: true, opacity: 0.92 })
+      new THREE.MeshBasicMaterial({ color: themePal.zoneEdgeHex, side: THREE.DoubleSide, transparent: true, opacity: 0.92 })
     );
     zoneEdgeRing.rotation.x = -Math.PI / 2;
     zoneEdgeRing.position.y = 2.6;
@@ -716,10 +725,10 @@ function Survival3DCanvas({
       clearStaticWorld();
       const mapSize = st.mapSize || 4200;
 
-      // Turquoise ocean & golden sandy beach (fast Lambert!)
+      // Themed outer ocean / desert dunes / glacial sea & shoreline rim
       const oceanPlane = new THREE.Mesh(
         new THREE.PlaneGeometry(mapSize + 4400, mapSize + 4400),
-        new THREE.MeshLambertMaterial({ color: 0x0284c7, emissive: 0x0369a1, emissiveIntensity: 0.2 })
+        new THREE.MeshLambertMaterial({ color: themePal.oceanHex, emissive: themePal.oceanEmissive, emissiveIntensity: 0.2 })
       );
       oceanPlane.rotation.x = -Math.PI / 2;
       oceanPlane.position.set(mapSize / 2, -6, mapSize / 2);
@@ -727,7 +736,7 @@ function Survival3DCanvas({
 
       const beachRim = new THREE.Mesh(
         new THREE.PlaneGeometry(mapSize + 140, mapSize + 140),
-        new THREE.MeshLambertMaterial({ color: 0xfde68a })
+        new THREE.MeshLambertMaterial({ color: themePal.beachHex })
       );
       beachRim.rotation.x = -Math.PI / 2;
       beachRim.position.set(mapSize / 2, -1.5, mapSize / 2);
@@ -889,39 +898,112 @@ function Survival3DCanvas({
       const bushes = st.bushes || [];
 
       if (trees.length > 0) {
-        const trunkInst = new THREE.InstancedMesh(sharedTrunkGeo, trunkMat, trees.length);
-        trunkInst.castShadow = true;
-        trunkInst.receiveShadow = true;
-
-        const canopyBuckets = [[], [], []];
-        trees.forEach((cob, idx) => {
-          dummy.position.set(cob.x, 23, cob.y);
-          dummy.rotation.set(0, 0, 0);
-          dummy.scale.set(cob.radius, 1, cob.radius);
-          dummy.updateMatrix();
-          trunkInst.setMatrixAt(idx, dummy.matrix);
-
-          const canopyR = cob.canopyRadius || 60;
-          const bucket = canopyBuckets[idx % 3];
-          bucket.push({ x: cob.x, y: 62, z: cob.y, sx: canopyR * 0.78, sy: canopyR * 0.62, sz: canopyR * 0.78, ry: (idx * 1.1) % 6.28 });
-          bucket.push({ x: cob.x + canopyR * 0.24, y: 78, z: cob.y - canopyR * 0.14, sx: canopyR * 0.54, sy: canopyR * 0.48, sz: canopyR * 0.54, ry: 0 });
-          bucket.push({ x: cob.x - canopyR * 0.22, y: 74, z: cob.y + canopyR * 0.18, sx: canopyR * 0.46, sy: canopyR * 0.44, sz: canopyR * 0.46, ry: 0 });
-        });
-        staticWorldGroup.add(trunkInst);
-
-        canopyBuckets.forEach((items, bIdx) => {
-          if (items.length === 0) return;
-          const inst = new THREE.InstancedMesh(sharedCanopyGeo, treeCanopyMats[bIdx], items.length);
-          inst.castShadow = true;
-          items.forEach((it, i) => {
-            dummy.position.set(it.x, it.y, it.z);
-            dummy.rotation.set(0, it.ry, 0);
-            dummy.scale.set(it.sx, it.sy, it.sz);
+        if (themePal.treeStyle === 'cactus') {
+          // DESERT THEME: Iconic Instanced Saguaro Cacti with raised arms!
+          const cactusInst = new THREE.InstancedMesh(sharedCactusGeo, treeCanopyMats[0], trees.length * 3);
+          cactusInst.castShadow = true;
+          cactusInst.receiveShadow = true;
+          let ci = 0;
+          trees.forEach((cob, idx) => {
+            const hScale = Math.max(22, (cob.canopyRadius || 56) * 0.62);
+            const rotY = (idx * 1.7) % (Math.PI * 2);
+            // Main cactus column
+            dummy.position.set(cob.x, hScale * 1.15, cob.y);
+            dummy.rotation.set(0, rotY, 0);
+            dummy.scale.set(hScale * 0.65, hScale, hScale * 0.65);
             dummy.updateMatrix();
-            inst.setMatrixAt(i, dummy.matrix);
+            cactusInst.setMatrixAt(ci++, dummy.matrix);
+            // Left raised saguaro arm
+            dummy.position.set(cob.x + Math.cos(rotY) * hScale * 0.55, hScale * 1.4, cob.y + Math.sin(rotY) * hScale * 0.55);
+            dummy.rotation.set(0, rotY, -0.52);
+            dummy.scale.set(hScale * 0.42, hScale * 0.55, hScale * 0.42);
+            dummy.updateMatrix();
+            cactusInst.setMatrixAt(ci++, dummy.matrix);
+            // Right raised saguaro arm
+            dummy.position.set(cob.x - Math.cos(rotY) * hScale * 0.52, hScale * 1.1, cob.y - Math.sin(rotY) * hScale * 0.52);
+            dummy.rotation.set(0, rotY, 0.52);
+            dummy.scale.set(hScale * 0.40, hScale * 0.48, hScale * 0.40);
+            dummy.updateMatrix();
+            cactusInst.setMatrixAt(ci++, dummy.matrix);
           });
-          staticWorldGroup.add(inst);
-        });
+          staticWorldGroup.add(cactusInst);
+        } else if (themePal.treeStyle === 'pine' || themePal.treeStyle === 'snow_pine') {
+          // FOREST / ARCTIC THEME: Stacked Tiered Evergreen Pine Trees (with white snow caps in Arctic!)
+          const trunkInst = new THREE.InstancedMesh(sharedTrunkGeo, trunkMat, trees.length);
+          trunkInst.castShadow = true;
+          trunkInst.receiveShadow = true;
+          const baseCones = [];
+          const midCones = [];
+          const topCones = [];
+          trees.forEach((cob, idx) => {
+            dummy.position.set(cob.x, 20, cob.y);
+            dummy.rotation.set(0, 0, 0);
+            dummy.scale.set(cob.radius * 0.8, 0.9, cob.radius * 0.8);
+            dummy.updateMatrix();
+            trunkInst.setMatrixAt(idx, dummy.matrix);
+
+            const cr = (cob.canopyRadius || 58) * 0.72;
+            const ry = (idx * 1.3) % 6.28;
+            baseCones.push({ x: cob.x, y: 46, z: cob.y, sx: cr, sy: cr * 0.82, sz: cr, ry });
+            midCones.push({ x: cob.x, y: 74, z: cob.y, sx: cr * 0.78, sy: cr * 0.74, sz: cr * 0.78, ry: ry + 0.5 });
+            topCones.push({ x: cob.x, y: 98, z: cob.y, sx: cr * 0.52, sy: cr * 0.62, sz: cr * 0.52, ry: ry + 1.0 });
+          });
+          staticWorldGroup.add(trunkInst);
+
+          const isArctic = themePal.treeStyle === 'snow_pine';
+          const tiers = [
+            { list: baseCones, mat: treeCanopyMats[0] },
+            { list: midCones, mat: isArctic ? snowCapMat : treeCanopyMats[1] },
+            { list: topCones, mat: isArctic ? snowCapMat : treeCanopyMats[2] }
+          ];
+          tiers.forEach(({ list, mat }) => {
+            const inst = new THREE.InstancedMesh(sharedPineConeGeo, mat, list.length);
+            inst.castShadow = true;
+            list.forEach((it, i) => {
+              dummy.position.set(it.x, it.y, it.z);
+              dummy.rotation.set(0, it.ry, 0);
+              dummy.scale.set(it.sx, it.sy, it.sz);
+              dummy.updateMatrix();
+              inst.setMatrixAt(i, dummy.matrix);
+            });
+            staticWorldGroup.add(inst);
+          });
+        } else {
+          // TROPICAL THEME: Classic Lush Leafy Round Canopies
+          const trunkInst = new THREE.InstancedMesh(sharedTrunkGeo, trunkMat, trees.length);
+          trunkInst.castShadow = true;
+          trunkInst.receiveShadow = true;
+
+          const canopyBuckets = [[], [], []];
+          trees.forEach((cob, idx) => {
+            dummy.position.set(cob.x, 23, cob.y);
+            dummy.rotation.set(0, 0, 0);
+            dummy.scale.set(cob.radius, 1, cob.radius);
+            dummy.updateMatrix();
+            trunkInst.setMatrixAt(idx, dummy.matrix);
+
+            const canopyR = cob.canopyRadius || 60;
+            const bucket = canopyBuckets[idx % 3];
+            bucket.push({ x: cob.x, y: 62, z: cob.y, sx: canopyR * 0.78, sy: canopyR * 0.62, sz: canopyR * 0.78, ry: (idx * 1.1) % 6.28 });
+            bucket.push({ x: cob.x + canopyR * 0.24, y: 78, z: cob.y - canopyR * 0.14, sx: canopyR * 0.54, sy: canopyR * 0.48, sz: canopyR * 0.54, ry: 0 });
+            bucket.push({ x: cob.x - canopyR * 0.22, y: 74, z: cob.y + canopyR * 0.18, sx: canopyR * 0.46, sy: canopyR * 0.44, sz: canopyR * 0.46, ry: 0 });
+          });
+          staticWorldGroup.add(trunkInst);
+
+          canopyBuckets.forEach((items, bIdx) => {
+            if (items.length === 0) return;
+            const inst = new THREE.InstancedMesh(sharedCanopyGeo, treeCanopyMats[bIdx], items.length);
+            inst.castShadow = true;
+            items.forEach((it, i) => {
+              dummy.position.set(it.x, it.y, it.z);
+              dummy.rotation.set(0, it.ry, 0);
+              dummy.scale.set(it.sx, it.sy, it.sz);
+              dummy.updateMatrix();
+              inst.setMatrixAt(i, dummy.matrix);
+            });
+            staticWorldGroup.add(inst);
+          });
+        }
       }
 
       if (rocks.length > 0) {
@@ -970,11 +1052,11 @@ function Survival3DCanvas({
         staticWorldGroup.add(bushInst, berryInst);
       }
 
-      // Turquoise Ponds with Sandy Shore & Animated Ripples (fast Lambert!)
+      // Themed Ponds / Oasis / Frozen Glacial Lakes
       (st.ponds || []).forEach(pond => {
         const shore = new THREE.Mesh(
           new THREE.CircleGeometry(pond.radius + 18, 24),
-          new THREE.MeshLambertMaterial({ color: 0xfde68a })
+          new THREE.MeshLambertMaterial({ color: themePal.pondShoreHex })
         );
         shore.rotation.x = -Math.PI / 2;
         shore.position.set(pond.x, 0.3, pond.y);
@@ -983,7 +1065,7 @@ function Survival3DCanvas({
 
         const water = new THREE.Mesh(
           new THREE.CircleGeometry(pond.radius, 24),
-          new THREE.MeshLambertMaterial({ color: 0x06b6d4, emissive: 0x0284c7, emissiveIntensity: 0.3 })
+          new THREE.MeshLambertMaterial({ color: themePal.pondWaterHex, emissive: themePal.pondEmissiveHex, emissiveIntensity: 0.3 })
         );
         water.rotation.x = -Math.PI / 2;
         water.position.set(pond.x, 0.65, pond.y);
@@ -1179,18 +1261,18 @@ function Survival3DCanvas({
       const mapSize = st.mapSize || 4200;
       const sc = miniSize / mapSize;
 
-      mctx.fillStyle = '#1f4224';
+      mctx.fillStyle = themePal.minimapBg;
       mctx.fillRect(0, 0, miniSize, miniSize);
 
       // Roads on radar
       (st.roads || []).forEach(rd => {
-        mctx.fillStyle = rd.style === 'cobble' ? '#94a3b8' : '#a16207';
+        mctx.fillStyle = rd.style === 'cobble' ? themePal.minimapRoadCobble : themePal.minimapRoadDirt;
         mctx.fillRect(rd.x * sc, rd.y * sc, Math.max(1.5, rd.w * sc), Math.max(1.5, rd.h * sc));
       });
 
       // Bosphorus Strait River & Bridges on Radar
       (st.rivers || []).forEach(rv => {
-        mctx.fillStyle = '#06b6d4';
+        mctx.fillStyle = themePal.minimapWater;
         mctx.fillRect(rv.x * sc, rv.y * sc, Math.max(3, rv.w * sc), rv.h * sc);
       });
       (st.bridges || []).forEach(br => {
@@ -1520,19 +1602,38 @@ function Survival3DCanvas({
         } else {
           camShake = 0;
         }
-        const camLift = smoothMyHeight * 0.68;
-        const lookLift = smoothMyHeight * 0.78;
-        camera.position.set(
-          smoothCamTarget.x + shakeX,
-          smoothCamOffset.height + camLift,
-          smoothCamTarget.z + smoothCamOffset.back + camLift * 0.36 + shakeZ
-        );
-        camera.lookAt(smoothCamTarget.x + shakeX * 0.4, 12 + lookLift, smoothCamTarget.z + shakeZ * 0.4);
+        // Scenic high-altitude showcase camera during pre-match Theme Select / Roulette!
+        const isThemeSelect = curState.phase === 'theme_select' || curState.phase === 'roulette';
+        if (isThemeSelect) {
+          const orbitAng = frameNow * 0.00018;
+          const cx = mapSize * 0.5;
+          const cz = mapSize * 0.5;
+          camera.position.set(
+            cx + Math.cos(orbitAng) * 580,
+            640,
+            cz + Math.sin(orbitAng) * 580
+          );
+          camera.lookAt(cx, 18, cz);
+          smoothCamTarget.x = cx;
+          smoothCamTarget.z = cz;
+        } else {
+          const camLift = smoothMyHeight * 0.68;
+          const lookLift = smoothMyHeight * 0.78;
+          camera.position.set(
+            smoothCamTarget.x + shakeX,
+            smoothCamOffset.height + camLift,
+            smoothCamTarget.z + smoothCamOffset.back + camLift * 0.36 + shakeZ
+          );
+          camera.lookAt(smoothCamTarget.x + shakeX * 0.4, 12 + lookLift, smoothCamTarget.z + shakeZ * 0.4);
+        }
 
-        // Living coastal atmosphere: sunlit drifting dust/pollen motes + soaring overhead seagulls!
+        // Living themed atmosphere: falling snowflakes (Arctic), swirling desert sand, or sunlit pollen!
+        const moteY = themePal.moteFall
+          ? (110 - ((frameNow * 0.045) % 110))
+          : Math.sin(frameNow * 0.00085) * 14;
         ambientMotes.position.set(
           smoothCamTarget.x + Math.sin(frameNow * 0.00045) * 48,
-          Math.sin(frameNow * 0.00085) * 14,
+          moteY,
           smoothCamTarget.z + Math.cos(frameNow * 0.00038) * 48
         );
         const birdOrbitAngle = frameNow * 0.00018;
@@ -2562,15 +2663,15 @@ function Survival3DCanvas({
       disposeLandmarks3D(landmarkAnimHandles);
       assetLib.dispose();
       [grassTex, concreteTex, crateTex, barrelTex, floorTex, cobbleTex, dirtTex, asphaltTex].forEach(t => t.dispose());
-      [crateMatFull, crateMatDamaged, crateMatCritical, cloudCoreOpaqueMat, cloudSelfInsideMat, smokeCoreMat, smokeSelfInsideMat, moteMat, birdMat].forEach(m => m.dispose());
-      [moteGeo, wingGeo, plankGeo, craterGeo, bulletCoreGeo, bulletTailGeo].forEach(g => g.dispose());
+      [crateMatFull, crateMatDamaged, crateMatCritical, cloudCoreOpaqueMat, cloudSelfInsideMat, smokeCoreMat, smokeSelfInsideMat, moteMat, birdMat, snowCapMat].forEach(m => m.dispose());
+      [moteGeo, wingGeo, plankGeo, craterGeo, bulletCoreGeo, bulletTailGeo, sharedPineConeGeo, sharedCactusGeo].forEach(g => g.dispose());
       treeCanopyMats.forEach(m => m.dispose());
       renderer.dispose();
       if (renderer.domElement.parentNode === container) {
         container.removeChild(renderer.domElement);
       }
     };
-  }, [externalStateRef, keysDownRef, mobileMoveRef, spectatorFollowIdRef, sfxMutedRef, quality]);
+  }, [externalStateRef, keysDownRef, mobileMoveRef, spectatorFollowIdRef, sfxMutedRef, quality, activeThemeId]);
 
   return (
     <div className="fixed inset-0 overflow-hidden bg-slate-950 select-none cursor-crosshair">

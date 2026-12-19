@@ -6,10 +6,11 @@ import SurvivalHUD from '../Survival/SurvivalHUD';
 import SurvivalMobileControls from '../Survival/SurvivalMobileControls';
 import SurvivalGameOverModal from '../Survival/SurvivalGameOverModal';
 import LiveChat from '../Common/LiveChat';
-import { SURVIVAL_EMOTES } from '../../../server/survivalLogic';
+import { SURVIVAL_EMOTES, SURVIVAL_THEMES, SURVIVAL_THEME_IDS } from '../../../server/survivalLogic';
+import { survival3DSfx } from './soundEffects';
 import {
   MessageCircle, X, Mic, MicOff, Volume2, VolumeX,
-  Music, Eye, Sparkles, Bike, Trophy, AlertTriangle
+  Music, Eye, Sparkles, Bike, Trophy, AlertTriangle, Shuffle, Play
 } from 'lucide-react';
 
 export default function Survival3DGame() {
@@ -20,6 +21,9 @@ export default function Survival3DGame() {
     survivalStateRef,
     survivalGameOverData,
     sendSurvivalInput,
+    setSurvivalTheme,
+    triggerSurvivalThemeRoulette,
+    launchSurvivalMatch,
     returnToLobby,
     leaveRoom
   } = useGame();
@@ -38,6 +42,8 @@ export default function Survival3DGame() {
   const [emoteMenuOpen, setEmoteMenuOpen] = useState(false);
   const [sfxMuted, setSfxMuted] = useState(false);
   const [spectatorTargetName, setSpectatorTargetName] = useState(null);
+  const [rouletteHighlightIdx, setRouletteHighlightIdx] = useState(null);
+  const rouletteSessionRef = useRef(0);
   const [quality, setQuality] = useState(() => {
     const isSaf = typeof navigator !== 'undefined' && /^((?!chrome|android|crios|fxios).)*safari/i.test(navigator.userAgent);
     return isSaf ? 'performance' : 'balanced';
@@ -57,6 +63,47 @@ export default function Survival3DGame() {
   const aimAngleRef = useRef(0);
   const isShootingRef = useRef(false);
   const lastSentRef = useRef({ mx: 0, my: 0, angle: 0, isShooting: false, isBoosting: false, time: 0 });
+
+  const isHost = Boolean(player?.isHost);
+  const survivalPhase = survivalState?.phase || 'playing';
+  const activeThemeId = survivalState?.themeId || 'forest';
+  const isThemeSelecting = survivalPhase === 'theme_select' || survivalPhase === 'roulette';
+  const previewThemeId = rouletteHighlightIdx !== null ? SURVIVAL_THEME_IDS[rouletteHighlightIdx] : null;
+
+  // Synchronized "tık-tık-tık..." decelerating theme roulette animation!
+  useEffect(() => {
+    if (survivalPhase !== 'roulette' || !survivalState?.rouletteTargetTheme) {
+      setRouletteHighlightIdx(null);
+      return;
+    }
+    const targetIdx = SURVIVAL_THEME_IDS.indexOf(survivalState.rouletteTargetTheme);
+    if (targetIdx < 0) return;
+
+    const spinId = ++rouletteSessionRef.current;
+    const totalSteps = 16 + ((targetIdx + 4 - (16 % 4)) % 4);
+    const delays = [];
+    for (let i = 0; i < totalSteps; i++) {
+      const t = i / Math.max(1, totalSteps - 1);
+      delays.push(Math.round(55 + Math.pow(t, 2.3) * 240));
+    }
+
+    let step = 0;
+    let timerId = null;
+    const runStep = () => {
+      if (rouletteSessionRef.current !== spinId) return;
+      const curIdx = step % SURVIVAL_THEME_IDS.length;
+      setRouletteHighlightIdx(curIdx);
+      if (!sfxMutedRef.current) {
+        survival3DSfx.setMuted(false);
+        if (step === totalSteps - 1) survival3DSfx.playRouletteWin();
+        else survival3DSfx.playRouletteTick(0.92 + (step / totalSteps) * 0.35);
+      }
+      step += 1;
+      if (step < totalSteps) timerId = setTimeout(runStep, delays[step - 1]);
+    };
+    runStep();
+    return () => { if (timerId) clearTimeout(timerId); };
+  }, [survivalPhase, survivalState?.rouletteTargetTheme, survivalState?.rouletteStartedAt]);
 
   // Listen to live server events for Killfeed & Airdrop/Bombardment banners
   useEffect(() => {
@@ -351,6 +398,8 @@ export default function Survival3DGame() {
         spectatorFollowIdRef={spectatorFollowIdRef}
         sfxMutedRef={sfxMutedRef}
         quality={quality}
+        themeId={activeThemeId}
+        previewThemeId={previewThemeId}
         onAim={handleAim}
         onShoot={handleShoot}
         onStopShoot={handleStopShoot}
@@ -358,18 +407,123 @@ export default function Survival3DGame() {
         onSpectatorFreeRoam={handleSpectatorFreeRoam}
       />
 
-      {/* Main Tactical HUD */}
-      <SurvivalHUD
-        state={survivalState}
-        myPlayer={myPlayer}
-        onSwitchSlot={handleSwitchSlot}
-        onReload={handleReload}
-        onUseHeal={handleUseHeal}
-        onPickup={handlePickup}
-        onLeave={handleLeave}
-        killfeed={killfeed}
-        hideCenterDeathCard={isSpectating}
-      />
+      {/* Main Tactical HUD (hidden cleanly while choosing theme in pre-drop UI!) */}
+      {!isThemeSelecting && (
+        <SurvivalHUD
+          state={survivalState}
+          myPlayer={myPlayer}
+          onSwitchSlot={handleSwitchSlot}
+          onReload={handleReload}
+          onUseHeal={handleUseHeal}
+          onPickup={handlePickup}
+          onLeave={handleLeave}
+          killfeed={killfeed}
+          hideCenterDeathCard={isSpectating}
+        />
+      )}
+
+      {/* IN-GAME PRE-DROP THEME PICKER & ROULETTE OVERLAY */}
+      {isThemeSelecting && (
+        <div className="fixed inset-0 z-30 flex items-center justify-center p-4 pointer-events-none">
+          <div className="w-full max-w-2xl bg-slate-950/90 border border-white/15 rounded-3xl p-5 sm:p-6 text-white shadow-2xl pointer-events-auto max-h-[88vh] overflow-y-auto">
+            <div className="flex items-center justify-between gap-3 mb-4">
+              <div className="flex items-center gap-3">
+                <div className="w-11 h-11 rounded-2xl bg-gradient-to-tr from-emerald-500 via-amber-500 to-sky-400 flex items-center justify-center text-2xl shadow-lg">
+                  🪂
+                </div>
+                <div>
+                  <h1 className="font-heading font-black text-xl sm:text-2xl tracking-tight leading-tight">
+                    Survival 3D — Harita Teması Seç
+                  </h1>
+                  <p className="text-xs text-slate-300">
+                    Savaş alanının atmosferini seç veya çarkı çevir — ardından herkes paraşütle atlayacak!
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={handleLeave}
+                className="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold text-slate-200 cursor-pointer shrink-0 transition"
+              >
+                Lobiye Dön
+              </button>
+            </div>
+
+            <div className="flex items-center justify-between mb-2.5">
+              <span className="text-[11px] font-black uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+                <span>Savaş Bölgesi Temaları:</span>
+              </span>
+              {isHost && (
+                <button
+                  type="button"
+                  disabled={survivalPhase === 'roulette'}
+                  onClick={() => triggerSurvivalThemeRoulette(false)}
+                  className="px-3 py-1 rounded-xl bg-gradient-to-r from-amber-500 to-rose-500 hover:from-amber-400 hover:to-rose-400 text-white font-black text-[11px] flex items-center gap-1.5 shadow-md cursor-pointer transition disabled:opacity-50"
+                >
+                  <Shuffle className={`w-3.5 h-3.5 ${survivalPhase === 'roulette' ? 'animate-spin' : ''}`} />
+                  <span>{survivalPhase === 'roulette' ? 'Seçiliyor...' : '🎲 Rastgele Çevir'}</span>
+                </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mb-5">
+              {SURVIVAL_THEME_IDS.map((tId, idx) => {
+                const th = SURVIVAL_THEMES[tId];
+                const isRouletteHit = survivalPhase === 'roulette' && rouletteHighlightIdx === idx;
+                const isSelected = survivalPhase !== 'roulette' && activeThemeId === tId;
+                return (
+                  <button
+                    key={tId}
+                    type="button"
+                    disabled={!isHost || survivalPhase === 'roulette'}
+                    onClick={() => setSurvivalTheme(tId)}
+                    className={`relative p-3 rounded-2xl border-2 text-left transition-all cursor-pointer overflow-hidden ${
+                      isRouletteHit
+                        ? 'border-yellow-300 bg-yellow-400/25 scale-105 shadow-xl ring-2 ring-yellow-300'
+                        : isSelected
+                        ? 'border-cyan-400 bg-cyan-500/20 shadow-lg'
+                        : 'border-white/10 bg-white/5 hover:border-white/25'
+                    }`}
+                  >
+                    <div className={`w-full h-2.5 rounded-full bg-gradient-to-r ${th.bgClass} mb-2`} />
+                    <div className="text-2xl mb-1">{th.icon}</div>
+                    <div className="font-heading font-black text-xs sm:text-sm text-white leading-tight">{th.name}</div>
+                    <div className="text-[10px] text-slate-300 leading-tight mt-1">{th.subtitle}</div>
+                  </button>
+                );
+              })}
+            </div>
+
+            {isHost ? (
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-end gap-2 pt-3 border-t border-white/10">
+                <button
+                  type="button"
+                  disabled={survivalPhase === 'roulette'}
+                  onClick={() => triggerSurvivalThemeRoulette(true)}
+                  className="px-4 py-2.5 rounded-xl bg-fuchsia-600 hover:bg-fuchsia-500 text-white font-heading font-black text-xs flex items-center justify-center gap-1.5 shadow-lg cursor-pointer transition disabled:opacity-50"
+                >
+                  <Shuffle className="w-4 h-4" />
+                  <span>Rastgele Tema ile Atla</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={survivalPhase === 'roulette'}
+                  onClick={() => launchSurvivalMatch()}
+                  className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 hover:from-emerald-400 hover:to-cyan-400 text-slate-950 font-heading font-black text-sm flex items-center justify-center gap-1.5 shadow-xl cursor-pointer transition active:scale-95 disabled:opacity-50"
+                >
+                  <Play className="w-4 h-4 fill-current" />
+                  <span>🪂 Paraşütle Atla!</span>
+                </button>
+              </div>
+            ) : (
+              <div className="text-xs font-bold text-amber-300 bg-amber-500/10 border border-amber-400/30 px-3 py-2.5 rounded-xl text-center">
+                Oda sahibi savaş haritasının temasını seçiyor...
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* VICTORY LAP CELEBRATION BANNER (4.8s Winner Free-Roam before Leaderboard!) */}
       {victoryPhase && !survivalGameOverData && (
@@ -391,7 +545,7 @@ export default function Survival3DGame() {
       )}
 
       {/* PARACHUTE DROP-IN BANNER (Soft Match Start Descent!) */}
-      {myPlayer?.isParachuting && !victoryPhase && !survivalGameOverData && (
+      {!isThemeSelecting && myPlayer?.isParachuting && !victoryPhase && !survivalGameOverData && (
         <div className="fixed top-20 left-1/2 -translate-x-1/2 z-30 pointer-events-none">
           <div className="px-4 py-2 rounded-2xl bg-sky-600/95 text-white border border-sky-300/80 shadow-xl flex items-center gap-2 font-heading font-black text-xs sm:text-sm tracking-wide">
             <span className="text-base">🪂</span>

@@ -17,12 +17,21 @@ import {
 } from 'lucide-react';
 
 const GAME_INFO = {
+  wipeout: {
+    title: 'Wipeout 3D',
+    badge: 'YENİ 🎢',
+    badgeColor: 'bg-pink-100 text-pink-800 border-pink-200',
+    icon: '🎢',
+    desc: 'Engelli 3D parkur, 4 görsel tema, rastgele tema çarkı ve rakip sataşma yetenekleri.',
+    gradient: 'from-pink-50 to-white',
+    border: 'border-pink-200 hover:border-pink-400'
+  },
   survival3d: {
     title: 'Survival 3D',
-    badge: '3D YENİ ✨',
+    badge: '3D ✨',
     badgeColor: 'bg-cyan-100 text-cyan-800 border-cyan-200',
     icon: '🧊',
-    desc: 'Three.js 3D grafiklerle taktiksel Battle Royale, dinamik gölgeler ve 3D silahlar.',
+    desc: '4 farklı harita teması (Orman, Çöl, Buzul, Ada), paraşütle iniş, scooter ve Airdrop.',
     gradient: 'from-cyan-50 to-white',
     border: 'border-cyan-200 hover:border-cyan-400'
   },

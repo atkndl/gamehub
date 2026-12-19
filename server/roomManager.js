@@ -1015,6 +1015,36 @@ export function restartSurvivalGame(socketId) {
   return startSurvivalGame(socketId);
 }
 
+export function setSurvivalTheme(socketId, themeId) {
+  const check = verifyHost(socketId);
+  if (check.error) return check;
+  const room = check.room;
+  room.survivalConfig = { ...(room.survivalConfig || {}), themeId };
+  if (room.survivalSession) {
+    room.survivalSession.setTheme(themeId);
+  }
+  return { room, survivalSession: room.survivalSession };
+}
+
+export function triggerSurvivalThemeRoulette(socketId, autoStart = false) {
+  const check = verifyHost(socketId);
+  if (check.error) return check;
+  const room = check.room;
+  if (!room.survivalSession) return { error: 'Survival oturumu bulunamadı.' };
+  room.survivalSession.triggerThemeRoulette(Boolean(autoStart));
+  return { room, survivalSession: room.survivalSession };
+}
+
+export function launchSurvivalMatch(socketId) {
+  const check = verifyHost(socketId);
+  if (check.error) return check;
+  const room = check.room;
+  if (!room.survivalSession) return { error: 'Survival oturumu bulunamadı.' };
+  room.survivalConfig = { ...(room.survivalConfig || {}), themeId: room.survivalSession.themeId };
+  room.survivalSession.launchMatch(Date.now());
+  return { room, survivalSession: room.survivalSession };
+}
+
 // ==================== LIAR'S BAR (BLÖF) ====================
 
 export function startLiarsBarGame(socketId) {

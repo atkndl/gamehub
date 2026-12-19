@@ -266,7 +266,7 @@ export function GameProvider({ children }) {
       survivalStateRef.current = merged;
 
       // Throttle React HUD re-renders to ~10Hz (every 95ms), except urgent state changes!
-      let urgent = !prevState || merged.isGameOver || Boolean(merged.victoryPhase) !== Boolean(prevState?.victoryPhase) || Array.isArray(st.loot);
+      let urgent = !prevState || merged.isGameOver || Boolean(merged.victoryPhase) !== Boolean(prevState?.victoryPhase) || Array.isArray(st.loot) || prevState.phase !== merged.phase || prevState.themeId !== merged.themeId || prevState.rouletteTargetTheme !== merged.rouletteTargetTheme;
       if (!urgent && prevState && socket.id) {
         const prevMe = prevState.players?.find(p => p.id === socket.id);
         const curMe = merged.players?.find(p => p.id === socket.id);
@@ -617,6 +617,18 @@ export function GameProvider({ children }) {
     socket.emit('survival_input', data);
   }, []);
 
+  const setSurvivalTheme = useCallback((themeId) => {
+    socket.emit('survival_set_theme', { themeId });
+  }, []);
+
+  const triggerSurvivalThemeRoulette = useCallback((autoStart = false) => {
+    socket.emit('survival_theme_roulette', { autoStart });
+  }, []);
+
+  const launchSurvivalMatch = useCallback(() => {
+    socket.emit('survival_launch_match');
+  }, []);
+
   const survivalRematch = useCallback(() => {
     socket.emit('survival_rematch', (res) => {
       if (!res.success) showToast(res.error);
@@ -797,6 +809,9 @@ export function GameProvider({ children }) {
         updateSurvivalConfig,
         startSurvival,
         sendSurvivalInput,
+        setSurvivalTheme,
+        triggerSurvivalThemeRoulette,
+        launchSurvivalMatch,
         survivalRematch,
         startLiarsBar,
         playLiarsCards,

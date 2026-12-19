@@ -28,6 +28,9 @@ import {
   startSurvivalGame,
   handleSurvivalInput,
   restartSurvivalGame,
+  setSurvivalTheme,
+  triggerSurvivalThemeRoulette,
+  launchSurvivalMatch,
   handleTroubleRefreshPool,
   handleTroubleConfirmSelection,
   startLiarsBarGame,
@@ -710,6 +713,28 @@ io.on('connection', (socket) => {
     const room = getRoomBySocket(socket.id);
     if (room && room.survivalSession) {
       socket.emit('survival_static', room.survivalSession.getStaticMap());
+    }
+  });
+
+  // Survival 3D In-Game Theme Picker & Roulette
+  socket.on('survival_set_theme', ({ themeId } = {}) => {
+    const result = setSurvivalTheme(socket.id, themeId);
+    if (result?.room?.survivalSession) {
+      io.to(result.room.code).emit('survival_state', result.room.survivalSession.getTickState());
+    }
+  });
+
+  socket.on('survival_theme_roulette', ({ autoStart } = {}) => {
+    const result = triggerSurvivalThemeRoulette(socket.id, Boolean(autoStart));
+    if (result?.room?.survivalSession) {
+      io.to(result.room.code).emit('survival_state', result.room.survivalSession.getTickState());
+    }
+  });
+
+  socket.on('survival_launch_match', () => {
+    const result = launchSurvivalMatch(socket.id);
+    if (result?.room?.survivalSession) {
+      io.to(result.room.code).emit('survival_state', result.room.survivalSession.getTickState());
     }
   });
 
