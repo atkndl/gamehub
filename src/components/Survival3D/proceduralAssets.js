@@ -806,124 +806,122 @@ export function createPlayerRig(player, isSelf, assetLib) {
     return m;
   };
 
-  // --- Articulated Cute Legs (Hip Pivots so legs swing naturally!) ---
-  const pantsMat = makeMat({ color: 0x334155, roughness: 0.78 });
-  const shoeMat = makeMat({ color: 0x7c2d12, roughness: 0.7 });
+  // --- Athletic Tactical Operator Legs (Crisp stride, no stubby duck-waddle!) ---
+  const pantsMat = makeMat({ color: 0x263449 });
+  const bootMat = makeMat({ color: 0x0f172a });
+  const armorTrimMat = makeMat({ color: 0x475569 });
 
   const makeLeg = (zOffset) => {
     const hip = new THREE.Group();
-    hip.position.set(0, 12, zOffset);
-    const legMesh = new THREE.Mesh(new THREE.CapsuleGeometry(4.2, 4.5, 6, 8), pantsMat);
-    legMesh.position.set(0, -4.5, 0);
-    legMesh.castShadow = true;
+    hip.position.set(0, 14.5, zOffset);
+    const legMesh = new THREE.Mesh(new THREE.CapsuleGeometry(3.8, 7.2, 5, 8), pantsMat);
+    legMesh.position.set(0, -5.8, 0);
     hip.add(legMesh);
 
-    const shoe = new THREE.Mesh(new THREE.BoxGeometry(10.5, 5.2, 7.6), shoeMat);
-    shoe.position.set(2.2, -9.5, 0);
-    shoe.castShadow = true;
-    hip.add(shoe);
+    const kneePad = new THREE.Mesh(new THREE.BoxGeometry(3.2, 3.6, 4.8), armorTrimMat);
+    kneePad.position.set(2.8, -5.8, 0);
+    hip.add(kneePad);
+
+    const boot = new THREE.Mesh(new THREE.BoxGeometry(10.2, 5.2, 6.4), bootMat);
+    boot.position.set(2.2, -12.0, 0);
+    hip.add(boot);
     return hip;
   };
 
-  const leftLegHip = makeLeg(-6.2);
-  const rightLegHip = makeLeg(6.2);
+  const leftLegHip = makeLeg(-5.6);
+  const rightLegHip = makeLeg(5.6);
   lowerBodyPivot.add(leftLegHip, rightLegHip);
 
-  // --- Upper Body Torso (Cute rounded capsule + adventurer backpack + scarf!) ---
+  // --- Athletic Tactical Upper Body (Armored shoulder pads, utility belt & backpack!) ---
   const torsoPivot = new THREE.Group();
-  torsoPivot.position.set(0, 11, 0);
+  torsoPivot.position.set(0, 14, 0);
   upperBodyPivot.add(torsoPivot);
 
-  const torsoMat = makeMat({ color: outfitColor, roughness: 0.48, metalness: 0.06 });
-  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(13, 8, 8, 14), torsoMat);
-  torso.position.set(0, 11, 0);
+  const torsoMat = makeMat({ color: outfitColor });
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(15.5, 20, 21), torsoMat);
+  torso.position.set(0, 11.5, 0);
   torso.castShadow = true;
   torso.receiveShadow = true;
   torsoPivot.add(torso);
 
-  // Cute Cozy Scarf / Collar Ring
-  const scarfMat = makeMat({ color: scarfColor, roughness: 0.65 });
-  const scarf = new THREE.Mesh(new THREE.TorusGeometry(10.2, 3.0, 8, 16), scarfMat);
+  // Tactical Utility Belt
+  const belt = new THREE.Mesh(new THREE.BoxGeometry(17, 4.2, 22.5), bootMat);
+  belt.position.set(0, 2.2, 0);
+  torsoPivot.add(belt);
+
+  // Armored Tactical Shoulder Pads
+  [-12.5, 12.5].forEach(sz => {
+    const pad = new THREE.Mesh(new THREE.BoxGeometry(11, 6.5, 6.2), armorTrimMat);
+    pad.position.set(0, 19.5, sz);
+    torsoPivot.add(pad);
+  });
+
+  // Sleek Tactical Collar Bandana
+  const scarfMat = makeMat({ color: scarfColor });
+  const scarf = new THREE.Mesh(new THREE.TorusGeometry(8.5, 2.2, 6, 14), scarfMat);
   scarf.rotation.x = Math.PI / 2;
-  scarf.position.set(0, 20.5, 0);
-  scarf.castShadow = true;
+  scarf.position.set(0, 22.2, 0);
   torsoPivot.add(scarf);
 
-  // Little fluttering scarf tail at back!
-  const scarfTail = new THREE.Mesh(new THREE.BoxGeometry(10, 3, 6.5), scarfMat);
-  scarfTail.position.set(-12, 18.5, 0);
-  scarfTail.rotation.z = 0.35;
-  scarfTail.castShadow = true;
+  const scarfTail = new THREE.Mesh(new THREE.BoxGeometry(8.5, 2.4, 5.2), scarfMat);
+  scarfTail.position.set(-10.5, 20.4, 0);
+  scarfTail.rotation.z = 0.25;
   torsoPivot.add(scarfTail);
 
-  // Cute Adventurer Backpack on back (-X)
-  const packMat = makeMat({ color: 0x92400e, roughness: 0.72 });
-  const pack = new THREE.Mesh(new THREE.BoxGeometry(9.5, 14, 15), packMat);
-  pack.position.set(-12.5, 11.5, 0);
+  // Tactical Military Backpack on back (-X)
+  const packMat = makeMat({ color: 0x334155 });
+  const pack = new THREE.Mesh(new THREE.BoxGeometry(8.5, 15.5, 14.5), packMat);
+  pack.position.set(-11.5, 12.2, 0);
   pack.castShadow = true;
   torsoPivot.add(pack);
-  const packStrap = new THREE.Mesh(new THREE.BoxGeometry(10, 3.2, 15.5), makeMat({ color: 0xfbbf24, roughness: 0.5 }));
-  packStrap.position.set(-12.5, 14.5, 0);
+  const packStrap = new THREE.Mesh(new THREE.BoxGeometry(9.0, 2.8, 15.0), makeMat({ color: 0xf59e0b }));
+  packStrap.position.set(-11.5, 15.5, 0);
   torsoPivot.add(packStrap);
 
-  // Armor Vest (chunky stylized tactical vest when vestLevel > 0)
-  const vestMat = makeMat({ color: 0x2563eb, roughness: 0.4, metalness: 0.3 });
-  const vestMesh = new THREE.Mesh(new THREE.CylinderGeometry(14.8, 15.2, 13.5, 12), vestMat);
-  vestMesh.position.set(0, 11, 0);
+  // Armor Vest (sleek tactical plate carrier when vestLevel > 0)
+  const vestMat = makeMat({ color: 0x2563eb });
+  const vestMesh = new THREE.Mesh(new THREE.BoxGeometry(18.2, 14.5, 23.2), vestMat);
+  vestMesh.position.set(0, 12, 0);
   vestMesh.visible = false;
-  vestMesh.castShadow = true;
   torsoPivot.add(vestMesh);
 
-  // --- Cute Chibi Head with Expressive Eyes & Rosy Cheeks! ---
+  // --- Stylized Heroic Tactical Head (Sleek visor goggles, serious-cool proportions!) ---
   const headPivot = new THREE.Group();
-  headPivot.position.set(0, 29, 0);
+  headPivot.position.set(0, 31.5, 0);
   torsoPivot.add(headPivot);
 
-  const skinMat = makeMat({ color: 0xfde2b8, roughness: 0.55 });
-  const head = new THREE.Mesh(new THREE.SphereGeometry(12.2, 16, 14), skinMat);
+  const skinMat = makeMat({ color: 0xf1c7a1 });
+  const head = new THREE.Mesh(new THREE.SphereGeometry(10.4, 14, 12), skinMat);
   head.castShadow = true;
   headPivot.add(head);
 
-  // Cute chunky dark eyes facing +X
-  const eyeMat = makeMat({ color: 0x0f172a, roughness: 0.15, metalness: 0.4 });
-  const eyeShineMat = makeMat({ color: 0xffffff, roughness: 0.1 });
-  [-4.4, 4.4].forEach(ez => {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(2.1, 10, 10), eyeMat);
-    eye.position.set(10.8, 1.2, ez);
-    headPivot.add(eye);
-    const shine = new THREE.Mesh(new THREE.SphereGeometry(0.75, 6, 6), eyeShineMat);
-    shine.position.set(12.4, 2.0, ez - 0.6);
-    headPivot.add(shine);
-  });
+  // Sleek Tactical Combat Visor / Goggles facing +X (replaces babyish rosy cheeks!)
+  const visorMat = makeMat({ color: 0x0f172a });
+  const visorLensMat = makeMat({ color: isSelf ? 0x38bdf8 : 0xf43f5e, emissive: isSelf ? 0x0284c7 : 0xbe123c, emissiveIntensity: 0.45 });
+  const goggleFrame = new THREE.Mesh(new THREE.BoxGeometry(4.2, 4.8, 15.2), visorMat);
+  goggleFrame.position.set(8.6, 1.4, 0);
+  headPivot.add(goggleFrame);
+  const goggleLens = new THREE.Mesh(new THREE.BoxGeometry(2.2, 3.2, 13.4), visorLensMat);
+  goggleLens.position.set(10.2, 1.4, 0);
+  headPivot.add(goggleLens);
 
-  // Rosy cheeks
-  const cheekMat = makeMat({ color: 0xfb7185, roughness: 0.7 });
-  [-6.8, 6.8].forEach(cz => {
-    const cheek = new THREE.Mesh(new THREE.SphereGeometry(1.7, 8, 8), cheekMat);
-    cheek.scale.set(0.6, 0.7, 1.1);
-    cheek.position.set(10.2, -1.8, cz);
-    headPivot.add(cheek);
-  });
-
-  // Cute Hair Cap / Beanie when no helmet
-  const hairMat = makeMat({ color: isSelf ? 0x1e3a8a : 0x7f1d1d, roughness: 0.7 });
+  // Sleek Tactical Hair / Cap when no helmet
+  const hairMat = makeMat({ color: isSelf ? 0x1e293b : 0x450a0a });
   const hairCap = new THREE.Mesh(
-    new THREE.SphereGeometry(12.8, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.52),
+    new THREE.SphereGeometry(11.0, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.52),
     hairMat
   );
-  hairCap.position.set(-0.6, 0.8, 0);
-  hairCap.castShadow = true;
+  hairCap.position.set(-0.4, 1.0, 0);
   headPivot.add(hairCap);
 
-  // Tactical Helmet (chunky rounded helmet when helmetLevel > 0)
-  const helmetMat = makeMat({ color: 0x334155, roughness: 0.35, metalness: 0.45 });
+  // Tactical Combat Helmet (when helmetLevel > 0)
+  const helmetMat = makeMat({ color: 0x334155 });
   const helmetMesh = new THREE.Mesh(
-    new THREE.SphereGeometry(14.0, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.62),
+    new THREE.SphereGeometry(12.2, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.60),
     helmetMat
   );
-  helmetMesh.position.set(0, 0.8, 0);
+  helmetMesh.position.set(0, 1.0, 0);
   helmetMesh.visible = false;
-  helmetMesh.castShadow = true;
   headPivot.add(helmetMesh);
 
   // Cute Selectable Cosmetic 3D Hats (Feature 8: pirate, astronaut, ninja, chef, crown!)
@@ -993,18 +991,34 @@ export function createPlayerRig(player, isSelf, assetLib) {
   const rightArm = makeArm(14.5);
   torsoPivot.add(leftArm.shoulder, rightArm.shoulder);
 
-  // Weapon Holder
+  // Weapon Holder + 3D Muzzle Flash Star Mesh!
   const weaponGroup = new THREE.Group();
-  weaponGroup.position.set(6, 12, 6);
+  weaponGroup.position.set(6, 13, 6);
   torsoPivot.add(weaponGroup);
 
   const weaponMeshes = {};
   ['m9', 'm870', 'ak47', 'm4a1', 'mosin', 'mp5', 'awm', 'rpg', 'grenade', 'smoke', 'impulse'].forEach((wId) => {
-    const wm = assetLib.buildWeaponMesh(wId, true);
+    const wm = assetLib.buildWeaponMesh(wId, false);
     wm.visible = false;
     weaponGroup.add(wm);
     weaponMeshes[wId] = wm;
   });
+
+  const muzzleFlash = new THREE.Group();
+  const mfCore = new THREE.Mesh(
+    new THREE.OctahedronGeometry(7.5, 0),
+    new THREE.MeshBasicMaterial({ color: 0xfef9c3 })
+  );
+  const mfFlare = new THREE.Mesh(
+    new THREE.ConeGeometry(6.5, 22, 6),
+    new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.85 })
+  );
+  mfFlare.rotation.z = -Math.PI / 2;
+  mfFlare.position.x = 11;
+  muzzleFlash.add(mfCore, mfFlare);
+  muzzleFlash.position.set(42, 1, 0);
+  muzzleFlash.visible = false;
+  weaponGroup.add(muzzleFlash);
 
   // Ground team indicator ring
   const baseRing = new THREE.Mesh(
@@ -1105,6 +1119,9 @@ export function createPlayerRig(player, isSelf, assetLib) {
     helmetMat,
     weaponGroup,
     weaponMeshes,
+    muzzleFlash,
+    muzzleFlashTimer: 0,
+    recoilOffset: 0,
     shieldBubble,
     reloadRing,
     waterRing,
@@ -1258,4 +1275,46 @@ export function createJumpPadMesh() {
   g.add(ring);
 
   return { group: g, ring };
+}
+
+export function createMissileMesh() {
+  const g = new THREE.Group();
+  const bodyMat = lambert({ color: 0xf1f5f9 });
+  const redMat = lambert({ color: 0xef4444, emissive: 0xb91c1c, emissiveIntensity: 0.45 });
+  const darkMat = lambert({ color: 0x1e293b });
+  const flameMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+  const flameOuterMat = new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.85 });
+
+  // Pointing downward (-Y) as it dives from the sky!
+  const fuselage = new THREE.Mesh(new THREE.CylinderGeometry(6.5, 6.5, 34, 10), bodyMat);
+  g.add(fuselage);
+
+  const stripe = new THREE.Mesh(new THREE.CylinderGeometry(6.8, 6.8, 7, 10), redMat);
+  stripe.position.y = 5;
+  g.add(stripe);
+
+  const nose = new THREE.Mesh(new THREE.ConeGeometry(6.5, 16, 10), redMat);
+  nose.rotation.x = Math.PI;
+  nose.position.y = -25;
+  g.add(nose);
+
+  // 4 Stabilizer Tail Fins
+  for (let i = 0; i < 4; i++) {
+    const fin = new THREE.Mesh(new THREE.BoxGeometry(2.2, 13, 12), darkMat);
+    const ang = (i * Math.PI) / 2;
+    fin.position.set(Math.cos(ang) * 7.5, 13, Math.sin(ang) * 7.5);
+    fin.rotation.y = -ang;
+    g.add(fin);
+  }
+
+  // Bright Glowing Rocket Thruster Flame Cone at tail (+Y)
+  const flameInner = new THREE.Mesh(new THREE.ConeGeometry(5.5, 22, 8), flameMat);
+  flameInner.position.y = 28;
+  g.add(flameInner);
+
+  const flameOuter = new THREE.Mesh(new THREE.ConeGeometry(8.5, 34, 8), flameOuterMat);
+  flameOuter.position.y = 34;
+  g.add(flameOuter);
+
+  return { group: g, flameOuter };
 }

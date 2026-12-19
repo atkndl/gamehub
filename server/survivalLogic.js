@@ -1565,26 +1565,73 @@ export class SurvivalSession {
     }
   }
 
+  findClearAirdropSpot() {
+    const zX = this.zone?.x || MAP_SIZE / 2;
+    const zY = this.zone?.y || MAP_SIZE / 2;
+    const maxDist = Math.max(220, (this.zone?.currentRadius || 1600) * 0.66);
+    const pad = 74;
+
+    const isClear = (cx, cy) => {
+      if (cx < 320 || cx > MAP_SIZE - 320 || cy < 320 || cy > MAP_SIZE - 320) return false;
+      for (const ob of this.obstacles) {
+        if (cx >= ob.x - pad && cx <= ob.x + ob.w + pad && cy >= ob.y - pad && cy <= ob.y + ob.h + pad) return false;
+      }
+      for (const hr of this.houseRects) {
+        if (cx >= hr.x - pad && cx <= hr.x + hr.w + pad && cy >= hr.y - pad && cy <= hr.y + hr.h + pad) return false;
+      }
+      for (const cob of this.circularObstacles) {
+        if (distance(cx, cy, cob.x, cob.y) < cob.radius + pad) return false;
+      }
+      for (const pond of this.ponds) {
+        if (distance(cx, cy, pond.x, pond.y) < pond.radius + 55) return false;
+      }
+      for (const rv of this.rivers) {
+        if (cx >= rv.x - 65 && cx <= rv.x + rv.w + 65 && cy >= rv.y && cy <= rv.y + rv.h) return false;
+      }
+      for (const jp of this.jumpPads) {
+        if (distance(cx, cy, jp.x, jp.y) < jp.radius + 65) return false;
+      }
+      for (const ad of this.airdrops) {
+        if (distance(cx, cy, ad.x, ad.y) < 160) return false;
+      }
+      return true;
+    };
+
+    for (let attempt = 0; attempt < 90; attempt++) {
+      const ang = Math.random() * Math.PI * 2;
+      const dist = Math.sqrt(Math.random()) * maxDist;
+      const candX = Math.round(zX + Math.cos(ang) * dist);
+      const candY = Math.round(zY + Math.sin(ang) * dist);
+      if (isClear(candX, candY)) return { x: candX, y: candY };
+    }
+    // Guaranteed open fallback on main cross-road clearing near zone center
+    const fallbackPoints = [
+      { x: 2100, y: 1420 }, { x: 2100, y: 2740 },
+      { x: 1420, y: 2100 }, { x: 2740, y: 2100 }
+    ];
+    for (const fp of fallbackPoints) {
+      if (isClear(fp.x, fp.y)) return fp;
+    }
+    return { x: Math.round(zX), y: Math.round(zY) };
+  }
+
   updateAirdrops(now, dt, events) {
     if (!this.features.airdrops) return;
 
-    // Spawn new airdrop periodically inside safe zone
+    // Spawn new airdrop periodically on GUARANTEED OPEN GROUND inside safe zone!
     if (now >= this.nextAirdropTime && this.airdrops.filter(a => !a.opened).length < 3) {
-      const ang = Math.random() * Math.PI * 2;
-      const dist = Math.sqrt(Math.random()) * Math.max(250, (this.zone?.currentRadius || 1600) * 0.65);
-      const ax = Math.max(420, Math.min(MAP_SIZE - 420, (this.zone?.x || MAP_SIZE / 2) + Math.cos(ang) * dist));
-      const ay = Math.max(420, Math.min(MAP_SIZE - 420, (this.zone?.y || MAP_SIZE / 2) + Math.sin(ang) * dist));
+      const spot = this.findClearAirdropSpot();
       this.airdrops.push({
         id: `drop_${now.toString(36)}`,
-        x: Math.round(ax),
-        y: Math.round(ay),
-        z: 420,
+        x: spot.x,
+        y: spot.y,
+        z: 440,
         landed: false,
         opened: false,
         openedAt: 0
       });
       this.nextAirdropTime = now + 38000;
-      events.push({ type: 'airdrop_incoming', x: Math.round(ax), y: Math.round(ay) });
+      events.push({ type: 'airdrop_incoming', x: spot.x, y: spot.y });
     }
 
     for (let i = this.airdrops.length - 1; i >= 0; i--) {
@@ -1632,21 +1679,25 @@ export class SurvivalSession {
     }
 
     if (b.state === 'active' && now < b.endTime && now >= b.nextShellAt) {
-      b.nextShellAt = now + 720;
+      b.nextShellAt = now + 760;
       const sAng = Math.random() * Math.PI * 2;
       const sDist = Math.sqrt(Math.random()) * (b.radius - 35);
+      const sx = Math.round(b.x + Math.cos(sAng) * sDist);
+      const sy = Math.round(b.y + Math.sin(sAng) * sDist);
       b.shells.push({
         id: Math.random().toString(36).slice(2, 8),
-        x: Math.round(b.x + Math.cos(sAng) * sDist),
-        y: Math.round(b.y + Math.sin(sAng) * sDist),
-        z: 360,
-        impactRadius: 92
+        x: sx,
+        y: sy,
+        z: 640,
+        maxZ: 640,
+        impactRadius: 102
       });
+      events.push({ type: 'missile_incoming', x: sx, y: sy });
     }
 
     for (let i = b.shells.length - 1; i >= 0; i--) {
       const sh = b.shells[i];
-      sh.z -= 410 * dt;
+      sh.z -= 520 * dt;
       if (sh.z <= 0) {
         events.push({ type: 'explosion', x: sh.x, y: sh.y, radius: sh.impactRadius, isBombardment: true });
         for (const victim of Object.values(this.players)) {
@@ -1654,8 +1705,25 @@ export class SurvivalSession {
           if (this.isInsideHouse(victim.x, victim.y)) continue; // Safe inside houses!
           const d = distance(sh.x, sh.y, victim.x, victim.y);
           if (d <= sh.impactRadius) {
-            const dmg = Math.round(72 * (0.35 + 0.65 * (1 - d / sh.impactRadius)));
+            const dmg = Math.round(76 * (0.35 + 0.65 * (1 - d / sh.impactRadius)));
             this.damagePlayer(victim, dmg, null, 'bombardment', events);
+          }
+        }
+        // Missiles also shatter crates & trigger barrels on impact!
+        for (let cIdx = this.obstacles.length - 1; cIdx >= 0; cIdx--) {
+          const ob = this.obstacles[cIdx];
+          if (ob.type === 'crate' && distance(sh.x, sh.y, ob.x + ob.w / 2, ob.y + ob.h / 2) <= sh.impactRadius) {
+            ob.hp -= 80;
+            this.cratesDirty = true;
+            if (ob.hp <= 0) this.destroyCrate(ob);
+          }
+        }
+        for (let bIdx = this.circularObstacles.length - 1; bIdx >= 0; bIdx--) {
+          const cob = this.circularObstacles[bIdx];
+          if (cob.type === 'barrel' && distance(sh.x, sh.y, cob.x, cob.y) <= sh.impactRadius) {
+            cob.hp = 0;
+            this.barrelsDirty = true;
+            this.destroyBarrel(cob, events);
           }
         }
         b.shells.splice(i, 1);
@@ -2752,6 +2820,7 @@ export class SurvivalSession {
         vx: Math.round(b.vx * 10) / 10,
         vy: Math.round(b.vy * 10) / 10,
         color: b.color,
+        weaponId: b.weaponId,
         isExplosive: Boolean(b.isExplosive),
         hasRicocheted: Boolean(b.hasRicocheted)
       })),

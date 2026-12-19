@@ -150,6 +150,25 @@ class Survival3DSoundEngine {
       this.playTone(n, n, 0.26, 'triangle', 0.18, idx * 0.12);
     });
   }
+
+  playCrateHit() {
+    this.playNoise(0.08, 750, 0.16, 'bandpass');
+    this.playTone(170, 85, 0.07, 'square', 0.08);
+  }
+
+  playCrateBreak() {
+    this.playNoise(0.24, 920, 0.26, 'bandpass');
+    this.playTone(165, 52, 0.18, 'sawtooth', 0.14);
+    this.playTone(320, 120, 0.12, 'triangle', 0.11, 0.04);
+  }
+
+  playMissileWhistle() {
+    this.playTone(980, 260, 0.75, 'sine', 0.09);
+  }
+
+  playRicochet() {
+    this.playTone(1850, 620, 0.14, 'sine', 0.11);
+  }
 }
 
 export const survival3DSfx = new Survival3DSoundEngine();

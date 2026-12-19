@@ -13,7 +13,8 @@ import {
   createPlayerRig,
   createScooterMesh,
   createAirdropMesh,
-  createJumpPadMesh
+  createJumpPadMesh,
+  createMissileMesh
 } from './proceduralAssets';
 import { survival3DSfx } from './soundEffects';
 import { buildAllLandmarks3D, updateLandmarks3D, disposeLandmarks3D } from './landmarks3D';
@@ -389,26 +390,35 @@ function Survival3DCanvas({
     const smokeCloudMap = new Map();
     const shellMap = new Map();
 
-    // Bullet Pool
+    // Bullet Pool: Glowing Tapered 3D Tracer Bolts (Bright core tip + translucent energy streak!)
     const BULLET_POOL_SIZE = 120;
+    const bulletCoreGeo = new THREE.BoxGeometry(14, 3.8, 3.8);
+    const bulletTailGeo = new THREE.BoxGeometry(34, 2.2, 2.2);
     const bulletPool = [];
     for (let i = 0; i < BULLET_POOL_SIZE; i++) {
-      const mat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
-      const mesh = new THREE.Mesh(bulletGeo, mat);
-      mesh.visible = false;
-      dynamicGroup.add(mesh);
-      bulletPool.push({ mesh, mat, isRocket: false });
+      const grp = new THREE.Group();
+      const coreMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+      const coreMesh = new THREE.Mesh(bulletCoreGeo, coreMat);
+      coreMesh.position.x = 6;
+      const tailMat = new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.72, depthWrite: false });
+      const tailMesh = new THREE.Mesh(bulletTailGeo, tailMat);
+      tailMesh.position.x = -14;
+      grp.add(coreMesh, tailMesh);
+      grp.visible = false;
+      dynamicGroup.add(grp);
+      bulletPool.push({ mesh: grp, coreMesh, coreMat, tailMesh, tailMat, isRocket: false });
     }
 
-    // ZERO-ALLOCATION PARTICLE POOL (120 debris/dust/confetti + 8 fireballs + 8 shockwaves!)
+    // ZERO-ALLOCATION PARTICLE POOL (140 debris/planks/dust/smoke + 8 fireballs + 10 shockwaves + 12 scorch craters!)
     const debrisGeo = new THREE.DodecahedronGeometry(4.4, 0);
+    const plankGeo = new THREE.BoxGeometry(16, 3.0, 5.5);
     const debrisPool = [];
-    for (let i = 0; i < 120; i++) {
+    for (let i = 0; i < 140; i++) {
       const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 1, depthWrite: false });
       const mesh = new THREE.Mesh(debrisGeo, mat);
       mesh.visible = false;
       dynamicGroup.add(mesh);
-      debrisPool.push({ active: false, type: 'debris', mesh, mat, vx: 0, vy: 0, vz: 0, gravity: 300, life: 0, maxLife: 1, startOp: 1 });
+      debrisPool.push({ active: false, type: 'debris', mesh, mat, vx: 0, vy: 0, vz: 0, gravity: 300, life: 0, maxLife: 1, startOp: 1, isPlank: false });
     }
     const fireballGeo = new THREE.SphereGeometry(1, 12, 10);
     const fireballPool = [];
@@ -429,6 +439,55 @@ function Survival3DCanvas({
       dynamicGroup.add(mesh);
       shockPool.push({ active: false, mesh, mat, targetScale: 120, life: 0, maxLife: 0.5 });
     }
+    // Pooled Scorched Explosion Crater Decals on Ground (fades gently over 7s!)
+    const craterGeo = new THREE.CircleGeometry(1, 18);
+    const craterPool = [];
+    for (let i = 0; i < 12; i++) {
+      const mat = new THREE.MeshBasicMaterial({ color: 0x1c1917, transparent: true, opacity: 0.55, depthWrite: false });
+      const mesh = new THREE.Mesh(craterGeo, mat);
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.position.y = 1.15;
+      mesh.visible = false;
+      dynamicGroup.add(mesh);
+      craterPool.push({ active: false, mesh, mat, life: 0, maxLife: 7.0 });
+    }
+
+    // ---- LIVING COASTAL ATMOSPHERE (Only 2 lightweight draw calls total!) ----
+    // 1. Sunlit Floating Golden Dust/Pollen Motes following camera
+    const moteCount = 75;
+    const motePos = new Float32Array(moteCount * 3);
+    for (let i = 0; i < moteCount; i++) {
+      motePos[i * 3] = (Math.random() - 0.5) * 1100;
+      motePos[i * 3 + 1] = 18 + Math.random() * 110;
+      motePos[i * 3 + 2] = (Math.random() - 0.5) * 1100;
+    }
+    const moteGeo = new THREE.BufferGeometry();
+    moteGeo.setAttribute('position', new THREE.BufferAttribute(motePos, 3));
+    const moteMat = new THREE.PointsMaterial({ color: 0xfef3c7, size: 4.5, transparent: true, opacity: 0.55, depthWrite: false });
+    const ambientMotes = new THREE.Points(moteGeo, moteMat);
+    scene.add(ambientMotes);
+
+    // 2. Soaring Overhead Coastal Seagull Flock gliding gracefully over the island!
+    const seagullFlock = new THREE.Group();
+    const birdMat = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide });
+    const wingGeo = new THREE.PlaneGeometry(14, 5);
+    const seagulls = [];
+    for (let b = 0; b < 4; b++) {
+      const bg = new THREE.Group();
+      const leftW = new THREE.Mesh(wingGeo, birdMat);
+      leftW.rotation.x = -Math.PI / 2;
+      leftW.position.x = -6;
+      const rightW = new THREE.Mesh(wingGeo, birdMat);
+      rightW.rotation.x = -Math.PI / 2;
+      rightW.position.x = 6;
+      bg.add(leftW, rightW);
+      bg.position.set(b * 38 - 55, 225 + (b % 2) * 16, b * 24 - 30);
+      seagullFlock.add(bg);
+      seagulls.push({ leftW, rightW, phase: b * 1.4 });
+    }
+    scene.add(seagullFlock);
+
+    let camShake = 0;
 
     let debrisCursor = 0;
     const allocDebris = () => {
@@ -443,27 +502,63 @@ function Survival3DCanvas({
       return debrisPool[debrisCursor];
     };
 
-    const spawnBurst = (wx, wy, wz, colorHex, count, speed, gravity = 300) => {
+    const spawnBurst = (wx, wy, wz, colorHex, count, speed, gravity = 300, usePlanks = false) => {
       for (let i = 0; i < count; i++) {
         const pt = allocDebris();
         pt.active = true;
         pt.type = 'debris';
+        if (pt.isPlank !== usePlanks) {
+          pt.isPlank = usePlanks;
+          pt.mesh.geometry = usePlanks ? plankGeo : debrisGeo;
+        }
         pt.mat.color.setHex(colorHex);
         pt.mat.opacity = 1;
-        pt.mesh.position.set(wx, wy, wz);
-        const s = 0.7 + Math.random() * 0.9;
+        pt.mesh.position.set(wx + (Math.random() - 0.5) * 14, wy, wz + (Math.random() - 0.5) * 14);
+        const s = usePlanks ? (0.85 + Math.random() * 0.7) : (0.7 + Math.random() * 0.9);
         pt.mesh.scale.set(s, s, s);
         pt.mesh.visible = true;
         const a = Math.random() * Math.PI * 2;
-        const spd = speed * (0.4 + Math.random() * 0.8);
+        const spd = speed * (0.4 + Math.random() * 0.85);
         pt.vx = Math.cos(a) * spd;
-        pt.vy = 75 + Math.random() * 145;
+        pt.vy = (usePlanks ? 115 : 75) + Math.random() * 160;
         pt.vz = Math.sin(a) * spd;
         pt.gravity = gravity;
-        pt.life = 0.5 + Math.random() * 0.35;
+        pt.life = (usePlanks ? 0.65 : 0.48) + Math.random() * 0.35;
         pt.maxLife = pt.life;
         pt.startOp = 1;
       }
+    };
+
+    const spawnSmokePuff = (wx, wy, wz, colorHex = 0xe2e8f0, scale = 1.4, life = 0.55) => {
+      const pt = allocDebris();
+      pt.active = true;
+      pt.type = 'dust';
+      if (pt.isPlank) {
+        pt.isPlank = false;
+        pt.mesh.geometry = debrisGeo;
+      }
+      pt.mat.color.setHex(colorHex);
+      pt.startOp = 0.72;
+      pt.mat.opacity = pt.startOp;
+      pt.mesh.position.set(wx + (Math.random() - 0.5) * 8, wy, wz + (Math.random() - 0.5) * 8);
+      pt.mesh.scale.set(scale, scale, scale);
+      pt.mesh.visible = true;
+      pt.vx = (Math.random() - 0.5) * 20;
+      pt.vy = 22 + Math.random() * 20;
+      pt.vz = (Math.random() - 0.5) * 20;
+      pt.life = life;
+      pt.maxLife = life;
+    };
+
+    const spawnCrater3D = (wx, wz, radius = 58) => {
+      const cr = craterPool.find(c => !c.active) || craterPool[0];
+      cr.active = true;
+      cr.life = 7.5;
+      cr.maxLife = 7.5;
+      cr.mat.opacity = 0.52;
+      cr.mesh.position.set(wx, 1.15, wz);
+      cr.mesh.scale.set(radius * 0.55, radius * 0.55, 1);
+      cr.mesh.visible = true;
     };
 
     const spawnFootstepPuff = (wx, wz, isWater, boostGold = false) => {
@@ -509,8 +604,16 @@ function Survival3DCanvas({
       fb.maxLife = 0.42;
 
       spawnShockwave(wx, wz, radius, 0xfef08a);
-      spawnBurst(wx, 16, wz, 0xfbbf24, 12, 230, 260);
-      spawnBurst(wx, 20, wz, 0xef4444, 8, 170, 220);
+      spawnBurst(wx, 16, wz, 0xfbbf24, 14, 240, 260);
+      spawnBurst(wx, 22, wz, 0xef4444, 10, 185, 220);
+      spawnSmokePuff(wx, 28, wz, 0x475569, 2.4, 0.85);
+      spawnCrater3D(wx, wz, radius);
+
+      // Subtle cinematic camera shake when explosion happens nearby!
+      const distCam = Math.hypot(wx - smoothCamTarget.x, wz - smoothCamTarget.z);
+      if (distCam < 900) {
+        camShake = Math.min(18, camShake + (1 - distCam / 900) * 14);
+      }
 
       flashLight.position.set(wx, 65, wz);
       flashLight.intensity = 7.0;
@@ -921,9 +1024,24 @@ function Survival3DCanvas({
           spawnBurst(evt.x, 10, evt.y, 0x67e8f9, 10, 160, 180);
           if (audioOn) survival3DSfx.playJumpPad();
         } else if (evt.type === 'gunshot') {
+          const shooterEntry = playerMap.get(evt.playerId);
+          if (shooterEntry?.rig) {
+            shooterEntry.rig.muzzleFlashTimer = 0.075;
+            shooterEntry.rig.recoilOffset = (evt.weaponId === 'awm' || evt.weaponId === 'm870' || evt.weaponId === 'rpg') ? 6.5 : 3.8;
+          }
+          if (evt.weaponId === 'rpg' && evt.playerId === myPlayerIdRef.current) {
+            camShake = Math.min(14, camShake + 7);
+          }
           if (audioOn && (evt.playerId === myPlayerIdRef.current || evt.weaponId === 'awm' || evt.weaponId === 'rpg')) {
             survival3DSfx.playWeapon(evt.weaponId);
           }
+        } else if (evt.type === 'ricochet') {
+          spawnBurst(evt.x, 22, evt.y, 0xfef08a, 7, 170, 240);
+          if (audioOn) survival3DSfx.playRicochet();
+        } else if (evt.type === 'hit') {
+          spawnBurst(evt.x, 24, evt.y, 0xfb7185, 5, 130, 240);
+        } else if (evt.type === 'missile_incoming') {
+          if (audioOn) survival3DSfx.playMissileWhistle();
         } else if (evt.type === 'scooter_bell') {
           if (audioOn) survival3DSfx.playScooterBell();
         } else if (evt.type === 'scooter_mount') {
@@ -1379,8 +1497,39 @@ function Survival3DCanvas({
           smoothCamOffset.back += (spectatorCam.height * 0.52 - smoothCamOffset.back) * (1 - Math.exp(-8 * dt));
         }
 
-        camera.position.set(smoothCamTarget.x, smoothCamOffset.height, smoothCamTarget.z + smoothCamOffset.back);
-        camera.lookAt(smoothCamTarget.x, 12, smoothCamTarget.z);
+        // Apply subtle cinematic explosion/RPG camera shake
+        let shakeX = 0;
+        let shakeZ = 0;
+        if (camShake > 0.08) {
+          shakeX = (Math.random() - 0.5) * camShake * 2;
+          shakeZ = (Math.random() - 0.5) * camShake * 2;
+          camShake *= Math.exp(-10 * dt);
+        } else {
+          camShake = 0;
+        }
+        camera.position.set(smoothCamTarget.x + shakeX, smoothCamOffset.height, smoothCamTarget.z + smoothCamOffset.back + shakeZ);
+        camera.lookAt(smoothCamTarget.x + shakeX * 0.4, 12, smoothCamTarget.z + shakeZ * 0.4);
+
+        // Living coastal atmosphere: sunlit drifting dust/pollen motes + soaring overhead seagulls!
+        ambientMotes.position.set(
+          smoothCamTarget.x + Math.sin(frameNow * 0.00045) * 48,
+          Math.sin(frameNow * 0.00085) * 14,
+          smoothCamTarget.z + Math.cos(frameNow * 0.00038) * 48
+        );
+        const birdOrbitAngle = frameNow * 0.00018;
+        const birdOrbitR = 880;
+        seagullFlock.position.set(
+          mapSize * 0.5 + Math.cos(birdOrbitAngle) * birdOrbitR,
+          Math.sin(frameNow * 0.0007) * 18,
+          mapSize * 0.5 + Math.sin(birdOrbitAngle) * birdOrbitR
+        );
+        seagullFlock.rotation.y = -birdOrbitAngle;
+        for (let b = 0; b < seagulls.length; b++) {
+          const sg = seagulls[b];
+          const flap = Math.sin(frameNow * 0.009 + sg.phase) * 0.42;
+          sg.leftW.rotation.z = flap;
+          sg.rightW.rotation.z = -flap;
+        }
 
         // Throttled shadow map update (~13-30Hz instead of 120Hz -> 80% less shadow GPU heat!)
         if (preset.shadowsEnabled && (frameNow - lastShadowUpdate >= preset.shadowIntervalMs)) {
@@ -1441,21 +1590,55 @@ function Survival3DCanvas({
             mesh.castShadow = true;
             mesh.receiveShadow = true;
             dynamicGroup.add(mesh);
-            entry = { mesh, x: cx, z: cz };
+            entry = { mesh, x: cx, z: cz, lastHp: ob.hp, shakeTimer: 0 };
             crateMap.set(ob.id, entry);
           }
           entry.mesh.visible = inView;
-          if (!inView) return;
+          if (!inView) {
+            entry.lastHp = ob.hp;
+            return;
+          }
+          // Hit recoil shake + wood chip splinters when damaged!
+          if (ob.hp < entry.lastHp) {
+            entry.shakeTimer = 0.18;
+            spawnBurst(cx, 26, cz, 0xd97706, 5, 125, 280, false);
+            spawnBurst(cx, 22, cz, 0xfef08a, 3, 95, 240, false);
+            if (!sfxMutedRef?.current && Math.hypot(cx - smoothCamTarget.x, cz - smoothCamTarget.z) < 850) {
+              survival3DSfx.playCrateHit();
+            }
+          }
+          entry.lastHp = ob.hp;
+
           const hpRatio = Math.max(0.15, Math.min(1, ob.hp / (ob.maxHp || 60)));
-          const scale = 0.55 + 0.45 * hpRatio;
+          const scale = 0.62 + 0.38 * hpRatio;
           const h = 48 * scale;
-          entry.mesh.scale.set(ob.w * scale, h, ob.h * scale);
-          entry.mesh.position.set(cx, h / 2, cz);
+          let jx = 0;
+          let jz = 0;
+          if (entry.shakeTimer > 0) {
+            entry.shakeTimer = Math.max(0, entry.shakeTimer - dt);
+            const intensity = entry.shakeTimer / 0.18;
+            jx = (Math.random() - 0.5) * 8 * intensity;
+            jz = (Math.random() - 0.5) * 8 * intensity;
+            entry.mesh.rotation.z = (Math.random() - 0.5) * 0.24 * intensity;
+            entry.mesh.rotation.x = (Math.random() - 0.5) * 0.24 * intensity;
+            entry.mesh.scale.set(ob.w * scale * (1 + 0.08 * intensity), h * (1 - 0.06 * intensity), ob.h * scale * (1 + 0.08 * intensity));
+          } else {
+            entry.mesh.rotation.set(0, 0, 0);
+            entry.mesh.scale.set(ob.w * scale, h, ob.h * scale);
+          }
+          entry.mesh.position.set(cx + jx, h / 2, cz + jz);
           entry.mesh.material = hpRatio > 0.65 ? crateMatFull : hpRatio > 0.35 ? crateMatDamaged : crateMatCritical;
         });
         for (const [id, entry] of crateMap.entries()) {
           if (!activeCrateIds.has(id)) {
-            spawnBurst(entry.x, 22, entry.z, 0xd97706, 9, 145, 290);
+            // Explosive animated crate shatter: tumbling 3D wooden planks + golden dust ring + splinter crunch!
+            spawnBurst(entry.x, 22, entry.z, 0xc2702c, 14, 210, 310, true);
+            spawnBurst(entry.x, 26, entry.z, 0xfef08a, 7, 160, 230, false);
+            spawnSmokePuff(entry.x, 18, entry.z, 0xd6d3d1, 1.65, 0.52);
+            spawnShockwave(entry.x, entry.z, 76, 0xfde68a);
+            if (!sfxMutedRef?.current && Math.hypot(entry.x - smoothCamTarget.x, entry.z - smoothCamTarget.z) < 920) {
+              survival3DSfx.playCrateBreak();
+            }
             dynamicGroup.remove(entry.mesh);
             crateMap.delete(id);
           }
@@ -1644,7 +1827,7 @@ function Survival3DCanvas({
           }
         }
 
-        // ---- E5. Sync Bombardment Warning Zone & Falling Shells (Feature 7) ----
+        // ---- E5. Sync Bombardment Warning Zone & Falling 3D Aerial Missiles (Feature 7) ----
         const activeShellIds = new Set();
         if (curState.bombardment) {
           const bm = curState.bombardment;
@@ -1652,7 +1835,7 @@ function Survival3DCanvas({
           bombZoneGroup.position.set(bm.x, 0, bm.y);
           bombZoneGroup.scale.set(bm.radius, 1, bm.radius);
           const pulse = (Math.sin(frameNow * 0.015) + 1) * 0.5;
-          bombDiscMat.opacity = bm.state === 'active' ? (0.22 + pulse * 0.14) : (0.14 + pulse * 0.16);
+          bombDiscMat.opacity = bm.state === 'active' ? (0.20 + pulse * 0.14) : (0.14 + pulse * 0.16);
           bombRingMat.opacity = 0.65 + pulse * 0.35;
 
           (bm.shells || []).forEach(sh => {
@@ -1660,20 +1843,63 @@ function Survival3DCanvas({
             let sEntry = shellMap.get(sh.id);
             if (!sEntry) {
               const sg = new THREE.Group();
-              const body = new THREE.Mesh(shellGeo, shellMat);
+              const builtMissile = createMissileMesh();
+              builtMissile.group.scale.setScalar(1.18);
+              const markRingMat = new THREE.MeshBasicMaterial({ color: 0xfef08a, side: THREE.DoubleSide, transparent: true, opacity: 0.85 });
               const mark = new THREE.Mesh(
-                new THREE.RingGeometry(sh.impactRadius * 0.85, sh.impactRadius, 24),
-                new THREE.MeshBasicMaterial({ color: 0xfef08a, side: THREE.DoubleSide, transparent: true, opacity: 0.78 })
+                new THREE.RingGeometry(sh.impactRadius * 0.84, sh.impactRadius, 28),
+                markRingMat
               );
               mark.rotation.x = -Math.PI / 2;
               mark.position.y = 3.2;
-              sg.add(body, mark);
+
+              const lockRingMat = new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide, transparent: true, opacity: 0.9 });
+              const lockRing = new THREE.Mesh(
+                new THREE.RingGeometry(sh.impactRadius * 0.9, sh.impactRadius, 28),
+                lockRingMat
+              );
+              lockRing.rotation.x = -Math.PI / 2;
+              lockRing.position.y = 3.5;
+
+              sg.add(builtMissile.group, mark, lockRing);
               sg.position.set(sh.x, 0, sh.y);
               dynamicGroup.add(sg);
-              sEntry = { group: sg, body };
+              sEntry = {
+                group: sg,
+                body: builtMissile.group,
+                flameOuter: builtMissile.flameOuter,
+                lockRing,
+                markRingMat,
+                lockRingMat,
+                x: sh.x,
+                z: sh.z,
+                yWorld: sh.y,
+                smokeTimer: 0
+              };
               shellMap.set(sh.id, sEntry);
             }
-            sEntry.body.position.y = Math.max(8, sh.z);
+            // Smooth diving interpolation from sky down to impact point along a dramatic slight slant!
+            sEntry.z += (sh.z - sEntry.z) * (1 - Math.exp(-18 * dt));
+            const heightY = Math.max(10, sEntry.z);
+            const slantX = heightY * 0.18;
+            const slantZ = -heightY * 0.12;
+            sEntry.body.position.set(slantX, heightY, slantZ);
+            sEntry.body.rotation.z = 0.18;
+            sEntry.body.rotation.x = 0.12;
+            const flameFlicker = 0.8 + Math.random() * 0.45;
+            sEntry.flameOuter.scale.set(1, flameFlicker, 1);
+
+            // Tightening red target-lock ring on the ground as missile nears impact!
+            const prog = Math.max(0.08, Math.min(1, sEntry.z / 640));
+            sEntry.lockRing.scale.set(prog, prog, 1);
+
+            // Emit billowing rocket smoke exhaust puffs along the missile dive path!
+            sEntry.smokeTimer += dt;
+            if (sEntry.smokeTimer >= 0.036 && heightY > 24) {
+              sEntry.smokeTimer = 0;
+              spawnSmokePuff(sEntry.x + slantX, heightY + 34, sEntry.yWorld + slantZ, 0xe2e8f0, 1.55, 0.58);
+              spawnSmokePuff(sEntry.x + slantX, heightY + 24, sEntry.yWorld + slantZ, 0xf97316, 0.95, 0.25);
+            }
           });
         } else {
           bombZoneGroup.visible = false;
@@ -1681,6 +1907,8 @@ function Survival3DCanvas({
         for (const [id, sEntry] of shellMap.entries()) {
           if (!activeShellIds.has(id)) {
             dynamicGroup.remove(sEntry.group);
+            sEntry.markRingMat?.dispose();
+            sEntry.lockRingMat?.dispose();
             shellMap.delete(id);
           }
         }
@@ -1788,26 +2016,26 @@ function Survival3DCanvas({
           rig.lowerBodyPivot.rotation.y = -rig.moveAngle;
           rig.upperBodyPivot.rotation.y = onScooter ? -rig.moveAngle : -entry.angle;
 
-          // Articulated legs
-          const stride = Math.sin(rig.walkPhase) * 0.72 * rig.runBlend;
+          // Athletic tactical stride (crisp, purposeful soldier sprint — zero goofy duck waddle!)
+          const stride = Math.sin(rig.walkPhase) * 0.58 * rig.runBlend;
           rig.leftLegHip.rotation.z = stride;
           rig.rightLegHip.rotation.z = -stride;
-          rig.leftLegHip.position.y = 12 + Math.max(0, Math.cos(rig.walkPhase)) * 3.2 * rig.runBlend;
-          rig.rightLegHip.position.y = 12 + Math.max(0, -Math.cos(rig.walkPhase)) * 3.2 * rig.runBlend;
+          rig.leftLegHip.position.y = 14.5 + Math.max(0, Math.cos(rig.walkPhase)) * 1.9 * rig.runBlend;
+          rig.rightLegHip.position.y = 14.5 + Math.max(0, -Math.cos(rig.walkPhase)) * 1.9 * rig.runBlend;
 
-          // Torso bounce, lean, emote hop & idle breathing
-          const idleBreath = Math.sin(frameNow * 0.0042) * (1 - rig.runBlend);
-          const runBounce = Math.abs(Math.sin(rig.walkPhase)) * 4.2 * rig.runBlend;
-          const emoteBounce = p.activeEmote ? Math.abs(Math.sin(frameNow * 0.015)) * 9 : 0;
-          rig.torsoPivot.position.y = 11 + runBounce + idleBreath * 0.8 + emoteBounce;
-          rig.torsoPivot.rotation.z = onScooter ? -0.14 : (-0.13 * rig.runBlend);
-          rig.torsoPivot.rotation.x = Math.cos(rig.walkPhase) * 0.08 * rig.runBlend;
-          rig.scarfTail.rotation.z = 0.28 + Math.sin(rig.walkPhase * 2) * 0.25 * (onScooter ? 1.2 : rig.runBlend) + Math.sin(frameNow * 0.005) * 0.08;
-          rig.headPivot.rotation.z = 0.08 * rig.runBlend;
+          // Subtle grounded torso poise, slight forward tactical lean, emote hop & calm breathing
+          const idleBreath = Math.sin(frameNow * 0.0038) * (1 - rig.runBlend);
+          const runBounce = Math.abs(Math.sin(rig.walkPhase)) * 1.45 * rig.runBlend;
+          const emoteBounce = p.activeEmote ? Math.abs(Math.sin(frameNow * 0.015)) * 8.5 : 0;
+          rig.torsoPivot.position.y = 14 + runBounce + idleBreath * 0.5 + emoteBounce;
+          rig.torsoPivot.rotation.z = onScooter ? -0.14 : (-0.08 * rig.runBlend);
+          rig.torsoPivot.rotation.x = 0; // Eliminate side-to-side duck waddle completely!
+          rig.scarfTail.rotation.z = 0.24 + Math.sin(rig.walkPhase * 2) * 0.16 * (onScooter ? 1.1 : rig.runBlend) + Math.sin(frameNow * 0.005) * 0.05;
+          rig.headPivot.rotation.z = 0.05 * rig.runBlend;
 
           // Keep contact shadow grounded below even during Jump Pad flights!
           rig.contactShadow.position.y = 0.4 - (entry.yHeight + rideLift);
-          const shadowScale = Math.max(0.35, 1 - runBounce * 0.035 - entry.yHeight * 0.003);
+          const shadowScale = Math.max(0.35, 1 - runBounce * 0.03 - entry.yHeight * 0.003);
           rig.contactShadow.scale.set(shadowScale, shadowScale, 1);
 
           // Armor Vest, Helmet & Hats
@@ -1820,7 +2048,7 @@ function Survival3DCanvas({
           const hasHelmet = (p.helmetLevel || 0) > 0;
           rig.helmetMesh.visible = hasHelmet;
           rig.hairCap.visible = !hasHelmet;
-          if (rig.hatGroup) rig.hatGroup.position.y = hasHelmet ? 11.8 : 9.5;
+          if (rig.hatGroup) rig.hatGroup.position.y = hasHelmet ? 11.4 : 9.2;
           if (hasHelmet) {
             rig.helmetMat.color.setHex(p.helmetLevel === 3 ? 0xfbbf24 : p.helmetLevel === 2 ? 0x38bdf8 : 0x64748b);
           }
@@ -1840,6 +2068,26 @@ function Survival3DCanvas({
           Object.entries(rig.weaponMeshes).forEach(([k, mesh]) => {
             mesh.visible = k === activeKey;
           });
+
+          // Crisp 3D Muzzle Flash & Weapon Kickback Recoil
+          if (rig.recoilOffset > 0.05) {
+            rig.recoilOffset *= Math.exp(-22 * dt);
+          } else {
+            rig.recoilOffset = 0;
+          }
+          rig.weaponGroup.position.x = 6 - rig.recoilOffset;
+          if (rig.muzzleFlashTimer > 0 && activeKey && activeKey !== 'grenade' && activeKey !== 'smoke' && activeKey !== 'impulse') {
+            rig.muzzleFlashTimer = Math.max(0, rig.muzzleFlashTimer - dt);
+            rig.muzzleFlash.visible = true;
+            const muzzleX = activeKey === 'awm' ? 60 : activeKey === 'mosin' ? 54 : activeKey === 'rpg' ? 50 : activeKey === 'm9' ? 28 : activeKey === 'mp5' ? 38 : 47;
+            rig.muzzleFlash.position.x = muzzleX;
+            rig.muzzleFlash.rotation.x = Math.random() * Math.PI * 2;
+            const mfScale = (activeKey === 'awm' || activeKey === 'm870' || activeKey === 'rpg') ? (1.15 + Math.random() * 0.45) : (0.75 + Math.random() * 0.35);
+            rig.muzzleFlash.scale.setScalar(mfScale);
+          } else {
+            rig.muzzleFlash.visible = false;
+            rig.muzzleFlashTimer = 0;
+          }
 
           if (onScooter) {
             // Both arms reach forward to grip scooter handlebar!
@@ -1914,7 +2162,7 @@ function Survival3DCanvas({
           }
         }
 
-        // ---- G. Sync Pooled Bullets & RPG Rockets ----
+        // ---- G. Sync Pooled Glowing Tapered Tracers & Smoking RPG Rockets ----
         const bullets = curState.bullets || [];
         for (let i = 0; i < BULLET_POOL_SIZE; i++) {
           const slot = bulletPool[i];
@@ -1924,11 +2172,33 @@ function Survival3DCanvas({
             const wantRocket = Boolean(b.isExplosive);
             if (wantRocket !== slot.isRocket) {
               slot.isRocket = wantRocket;
-              slot.mesh.geometry = wantRocket ? rocketGeo : bulletGeo;
+              slot.coreMesh.geometry = wantRocket ? rocketGeo : bulletCoreGeo;
             }
-            slot.mesh.position.set(b.x, 22, b.y);
+            slot.mesh.position.set(b.x, 24, b.y);
             slot.mesh.rotation.y = -Math.atan2(b.vy, b.vx);
-            slot.mat.color.set(b.hasRicocheted ? '#fef08a' : (b.color || '#fef08a'));
+
+            if (wantRocket) {
+              slot.coreMesh.scale.set(1.25, 1.25, 1.25);
+              slot.coreMat.color.setHex(0xf97316);
+              slot.tailMesh.scale.set(1.65, 1.8, 1.8);
+              slot.tailMesh.position.x = -22;
+              slot.tailMat.color.setHex(0xfacc15);
+              slot.tailMat.opacity = 0.92;
+              if (Math.random() < 0.58) {
+                spawnSmokePuff(b.x, 24, b.y, 0xe2e8f0, 1.2, 0.45);
+              }
+            } else {
+              const isSniper = b.weaponId === 'awm' || b.weaponId === 'mosin';
+              const isShotgun = b.weaponId === 'm870';
+              const tailLen = isSniper ? 2.35 : isShotgun ? 0.55 : b.weaponId === 'm9' ? 0.78 : 1.15;
+              const coreScale = isSniper ? 1.25 : isShotgun ? 0.9 : 1.0;
+              slot.coreMesh.scale.set(coreScale, coreScale, coreScale);
+              slot.coreMat.color.setHex(b.hasRicocheted ? 0xffffff : 0xfef9c3);
+              slot.tailMesh.scale.set(tailLen, isSniper ? 1.35 : 1.0, isSniper ? 1.35 : 1.0);
+              slot.tailMesh.position.x = -14 * tailLen;
+              slot.tailMat.color.set(b.hasRicocheted ? '#38bdf8' : (b.color || '#f59e0b'));
+              slot.tailMat.opacity = isSniper ? 0.85 : 0.72;
+            }
           } else {
             slot.mesh.visible = false;
           }
@@ -2166,6 +2436,13 @@ function Survival3DCanvas({
           sw.mesh.scale.set(s, s, 1);
           sw.mat.opacity = ratio * 0.92;
         }
+        for (let i = 0; i < craterPool.length; i++) {
+          const cr = craterPool[i];
+          if (!cr.active) continue;
+          cr.life -= dt;
+          if (cr.life <= 0) { cr.active = false; cr.mesh.visible = false; continue; }
+          cr.mat.opacity = (cr.life / cr.maxLife) * 0.52;
+        }
 
         // ---- M. Lightweight CSS Vignette ----
         if (overlayRef.current) {
@@ -2228,7 +2505,8 @@ function Survival3DCanvas({
       disposeLandmarks3D(landmarkAnimHandles);
       assetLib.dispose();
       [grassTex, concreteTex, crateTex, barrelTex, floorTex, cobbleTex, dirtTex, asphaltTex].forEach(t => t.dispose());
-      [crateMatFull, crateMatDamaged, crateMatCritical, cloudCoreOpaqueMat, cloudSelfInsideMat, smokeCoreMat, smokeSelfInsideMat].forEach(m => m.dispose());
+      [crateMatFull, crateMatDamaged, crateMatCritical, cloudCoreOpaqueMat, cloudSelfInsideMat, smokeCoreMat, smokeSelfInsideMat, moteMat, birdMat].forEach(m => m.dispose());
+      [moteGeo, wingGeo, plankGeo, craterGeo, bulletCoreGeo, bulletTailGeo].forEach(g => g.dispose());
       treeCanopyMats.forEach(m => m.dispose());
       renderer.dispose();
       if (renderer.domElement.parentNode === container) {
