@@ -11,6 +11,7 @@ import LiarsBarGame from './components/LiarsBar/LiarsBarGame';
 import RacingGame from './components/Racing/RacingGame';
 
 const Survival3DGame = lazy(() => import('./components/Survival3D/Survival3DGame'));
+const WipeoutGame = lazy(() => import('./components/Wipeout/WipeoutGame'));
 
 // Synchronously parse room code from URL before components mount
 try {
@@ -32,7 +33,7 @@ function GameHubApp() {
     }
   }, [room]);
 
-  const isImmersiveGame = (room?.selectedGame === 'survival' || room?.selectedGame === 'survival3d' || room?.selectedGame === 'liars_bar' || room?.selectedGame === 'racing') && room?.gameState !== 'lobby';
+  const isImmersiveGame = (room?.selectedGame === 'survival' || room?.selectedGame === 'survival3d' || room?.selectedGame === 'liars_bar' || room?.selectedGame === 'racing' || room?.selectedGame === 'wipeout') && room?.gameState !== 'lobby';
 
   return (
     <div className={`min-h-screen flex flex-col ${isImmersiveGame ? 'bg-slate-950 overflow-hidden' : 'bg-slate-50 text-slate-800'}`}>
@@ -56,6 +57,17 @@ function GameHubApp() {
           <RacingGame />
         ) : room.selectedGame === 'liars_bar' ? (
           <LiarsBarGame />
+        ) : room.selectedGame === 'wipeout' ? (
+          <Suspense
+            fallback={
+              <div className="fixed inset-0 bg-slate-950 text-white flex flex-col items-center justify-center gap-3">
+                <div className="w-10 h-10 rounded-full border-4 border-pink-500 border-t-transparent animate-spin" />
+                <p className="font-heading font-bold text-sm text-pink-300">Wipeout 3D Parkuru Hazırlanıyor...</p>
+              </div>
+            }
+          >
+            <WipeoutGame />
+          </Suspense>
         ) : room.selectedGame === 'survival3d' ? (
           <Suspense
             fallback={

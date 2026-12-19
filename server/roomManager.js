@@ -6,6 +6,7 @@ import { SnakeSession, SNAKE_CLASSES } from './snakeLogic.js';
 import { SurvivalSession, DEFAULT_SURVIVAL_FEATURES, SURVIVAL_HATS, normalizeBotMix } from './survivalLogic.js';
 import { LiarsBarSession } from './liarsBarLogic.js';
 import { RacingSession, RACING_CARS } from './racingLogic.js';
+import { WipeoutSession } from './wipeoutLogic.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -190,7 +191,13 @@ export function createRoom(socketId, playerName, avatar) {
       laps: 3,      // 3, 5, 10
       timeLimit: 120 // 120s (2 min)
     },
-    racingSession: null
+    racingSession: null,
+    wipeoutConfig: {
+      mapId: 'mega_parkur',
+      themeId: 'carnival',
+      botCount: 4
+    },
+    wipeoutSession: null
   };
 
   rooms.set(roomCode, room);
@@ -888,6 +895,7 @@ export function returnToLobby(socketId) {
   room.survivalSession = null;
   room.liarsBarSession = null;
   room.racingSession = null;
+  room.wipeoutSession = null;
   room.players.forEach(p => {
     p.score = 0;
   });
@@ -899,7 +907,7 @@ export function selectGame(socketId, gameId) {
   const room = getRoomBySocket(socketId);
   if (!room || room.hostId !== socketId) return null;
   if (room.gameState !== 'lobby') return null;
-  if (!['wordle', 'snake', 'survival', 'survival3d', 'liars_bar', 'racing'].includes(gameId)) return null;
+  if (!['wordle', 'snake', 'survival', 'survival3d', 'liars_bar', 'racing', 'wipeout'].includes(gameId)) return null;
 
   room.selectedGame = gameId;
   return room;
@@ -1100,6 +1108,73 @@ export function restartRacingGame(socketId) {
   const check = verifyHost(socketId);
   if (check.error) return check;
   return startRacingGame(socketId);
+}
+
+// ==================== WIPEOUT 3D (ENGEL PARKURU) ====================
+
+export function startWipeoutGame(socketId, customConfig = null) {
+  const check = verifyHost(socketId);
+  if (check.error) return check;
+  const room = check.room;
+
+  room.selectedGame = 'wipeout';
+  room.gameState = 'playing';
+  const effectiveConfig = {
+    ...(room.wipeoutConfig || {}),
+    ...(customConfig || {}),
+    startImmediately: false // Enter the interactive in-game Map & Theme Setup UI first!
+  };
+  room.wipeoutConfig = {
+    mapId: effectiveConfig.mapId || 'mega_parkur',
+    themeId: effectiveConfig.themeId || 'carnival',
+    botCount: effectiveConfig.botCount ?? 4
+  };
+  room.wipeoutSession = new WipeoutSession(room.code, room.players, effectiveConfig);
+  return { room, wipeoutSession: room.wipeoutSession };
+}
+
+export function updateWipeoutSetup(socketId, config) {
+  const check = verifyHost(socketId);
+  if (check.error) return check;
+  const room = check.room;
+  room.wipeoutConfig = { ...(room.wipeoutConfig || {}), ...config };
+  if (room.wipeoutSession) {
+    room.wipeoutSession.updateSetupConfig(config);
+  }
+  return { room, wipeoutSession: room.wipeoutSession };
+}
+
+export function triggerWipeoutRoulette(socketId, autoStart = false) {
+  const check = verifyHost(socketId);
+  if (check.error) return check;
+  const room = check.room;
+  if (!room.wipeoutSession) return { error: 'Wipeout oturumu bulunamadı.' };
+  room.wipeoutSession.triggerRoulette(autoStart);
+  return { room, wipeoutSession: room.wipeoutSession };
+}
+
+export function launchWipeoutRace(socketId) {
+  const check = verifyHost(socketId);
+  if (check.error) return check;
+  const room = check.room;
+  if (!room.wipeoutSession) return { error: 'Wipeout oturumu bulunamadı.' };
+  room.wipeoutSession.startRace(Date.now());
+  return { room, wipeoutSession: room.wipeoutSession };
+}
+
+export function returnWipeoutToSetup(socketId) {
+  const check = verifyHost(socketId);
+  if (check.error) return check;
+  const room = check.room;
+  if (!room.wipeoutSession) return { error: 'Wipeout oturumu bulunamadı.' };
+  room.wipeoutSession.returnToSetup();
+  return { room, wipeoutSession: room.wipeoutSession };
+}
+
+export function handleWipeoutInput(socketId, data) {
+  const room = getRoomBySocket(socketId);
+  if (!room || room.gameState !== 'playing' || !room.wipeoutSession) return;
+  room.wipeoutSession.handlePlayerInput(socketId, data);
 }
 
 

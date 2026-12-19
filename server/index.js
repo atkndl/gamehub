@@ -42,6 +42,12 @@ import {
   startRacingGame,
   handleRacingInput,
   restartRacingGame,
+  startWipeoutGame,
+  updateWipeoutSetup,
+  triggerWipeoutRoulette,
+  launchWipeoutRace,
+  returnWipeoutToSetup,
+  handleWipeoutInput,
   getActiveRoomsList,
   touchRoomActivity
 } from './roomManager.js';
@@ -307,6 +313,42 @@ function startRacingLoop(room) {
 app.get('/api/racing/cars', (req, res) => {
   res.json({ success: true, cars: RACING_CARS });
 });
+
+// ==================== WIPEOUT 3D GAME LOOP ====================
+const wipeoutGameLoops = new Map();
+
+function stopWipeoutLoop(roomCode) {
+  if (wipeoutGameLoops.has(roomCode)) {
+    clearInterval(wipeoutGameLoops.get(roomCode));
+    wipeoutGameLoops.delete(roomCode);
+    console.log(`[Wipeout Loop Stopped] Room ${roomCode}`);
+  }
+}
+
+function startWipeoutLoop(room) {
+  stopWipeoutLoop(room.code);
+  console.log(`[Wipeout Loop Started] Room ${room.code} with ${room.players.length} players`);
+
+  if (room.wipeoutSession) {
+    io.to(room.code).emit('wipeout_static', room.wipeoutSession.getStaticCourse());
+  }
+
+  const loopId = setInterval(() => {
+    if (!room.wipeoutSession || room.gameState !== 'playing') {
+      stopWipeoutLoop(room.code);
+      return;
+    }
+
+    const tickResult = room.wipeoutSession.tick(Date.now());
+    io.to(room.code).emit('wipeout_state', tickResult.state);
+
+    if (tickResult.events && tickResult.events.length > 0) {
+      io.to(room.code).emit('wipeout_events', tickResult.events);
+    }
+  }, 33); // ~30Hz responsive platformer physics
+
+  wipeoutGameLoops.set(room.code, loopId);
+}
 
 io.on('connection', (socket) => {
   console.log(`[Socket] Connected: ${socket.id}`);
@@ -855,6 +897,75 @@ io.on('connection', (socket) => {
     if (typeof callback === 'function') callback({ success: true });
   });
 
+  // ==================== WIPEOUT 3D EVENTS ====================
+  socket.on('start_wipeout', (config, callback) => {
+    const result = startWipeoutGame(socket.id, config);
+    if (result.error) {
+      if (typeof callback === 'function') callback({ success: false, error: result.error });
+      return;
+    }
+    const room = result.room;
+    io.to(room.code).emit('game_started', room);
+    startWipeoutLoop(room);
+    if (typeof callback === 'function') callback({ success: true, room });
+  });
+
+  socket.on('wipeout_request_sync', () => {
+    const room = getRoomBySocket(socket.id);
+    if (room?.wipeoutSession) {
+      socket.emit('wipeout_static', room.wipeoutSession.getStaticCourse());
+      socket.emit('wipeout_state', room.wipeoutSession.getTickState(Date.now()));
+    }
+  });
+
+  socket.on('wipeout_update_setup', (config) => {
+    const result = updateWipeoutSetup(socket.id, config);
+    if (result?.room?.wipeoutSession) {
+      io.to(result.room.code).emit('wipeout_state', result.room.wipeoutSession.getTickState(Date.now()));
+    }
+  });
+
+  socket.on('wipeout_roulette', ({ autoStart } = {}, callback) => {
+    const result = triggerWipeoutRoulette(socket.id, Boolean(autoStart));
+    if (result?.error) {
+      if (typeof callback === 'function') callback({ success: false, error: result.error });
+      return;
+    }
+    if (result?.room?.wipeoutSession) {
+      io.to(result.room.code).emit('wipeout_state', result.room.wipeoutSession.getTickState(Date.now()));
+    }
+    if (typeof callback === 'function') callback({ success: true });
+  });
+
+  socket.on('wipeout_launch_race', (callback) => {
+    const result = launchWipeoutRace(socket.id);
+    if (result?.error) {
+      if (typeof callback === 'function') callback({ success: false, error: result.error });
+      return;
+    }
+    if (result?.room?.wipeoutSession) {
+      io.to(result.room.code).emit('wipeout_static', result.room.wipeoutSession.getStaticCourse());
+      io.to(result.room.code).emit('wipeout_state', result.room.wipeoutSession.getTickState(Date.now()));
+    }
+    if (typeof callback === 'function') callback({ success: true });
+  });
+
+  socket.on('wipeout_return_setup', (callback) => {
+    const result = returnWipeoutToSetup(socket.id);
+    if (result?.error) {
+      if (typeof callback === 'function') callback({ success: false, error: result.error });
+      return;
+    }
+    if (result?.room?.wipeoutSession) {
+      io.to(result.room.code).emit('wipeout_state', result.room.wipeoutSession.getTickState(Date.now()));
+    }
+    if (typeof callback === 'function') callback({ success: true });
+  });
+
+  socket.on('wipeout_input', (data) => {
+    handleWipeoutInput(socket.id, data);
+  });
+
   // Racing Player Inputs (Throttle, Brake, Steering, Handbrake, Nitro, Pit actions)
   socket.on('racing_input', (inputData) => {
     handleRacingInput(socket.id, inputData);
@@ -874,6 +985,75 @@ io.on('connection', (socket) => {
     if (typeof callback === 'function') callback({ success: true });
   });
 
+  // ==================== WIPEOUT 3D EVENTS ====================
+  socket.on('start_wipeout', (config, callback) => {
+    const result = startWipeoutGame(socket.id, config);
+    if (result.error) {
+      if (typeof callback === 'function') callback({ success: false, error: result.error });
+      return;
+    }
+    const room = result.room;
+    io.to(room.code).emit('game_started', room);
+    startWipeoutLoop(room);
+    if (typeof callback === 'function') callback({ success: true, room });
+  });
+
+  socket.on('wipeout_request_sync', () => {
+    const room = getRoomBySocket(socket.id);
+    if (room?.wipeoutSession) {
+      socket.emit('wipeout_static', room.wipeoutSession.getStaticCourse());
+      socket.emit('wipeout_state', room.wipeoutSession.getTickState(Date.now()));
+    }
+  });
+
+  socket.on('wipeout_update_setup', (config) => {
+    const result = updateWipeoutSetup(socket.id, config);
+    if (result?.room?.wipeoutSession) {
+      io.to(result.room.code).emit('wipeout_state', result.room.wipeoutSession.getTickState(Date.now()));
+    }
+  });
+
+  socket.on('wipeout_roulette', ({ autoStart } = {}, callback) => {
+    const result = triggerWipeoutRoulette(socket.id, Boolean(autoStart));
+    if (result?.error) {
+      if (typeof callback === 'function') callback({ success: false, error: result.error });
+      return;
+    }
+    if (result?.room?.wipeoutSession) {
+      io.to(result.room.code).emit('wipeout_state', result.room.wipeoutSession.getTickState(Date.now()));
+    }
+    if (typeof callback === 'function') callback({ success: true });
+  });
+
+  socket.on('wipeout_launch_race', (callback) => {
+    const result = launchWipeoutRace(socket.id);
+    if (result?.error) {
+      if (typeof callback === 'function') callback({ success: false, error: result.error });
+      return;
+    }
+    if (result?.room?.wipeoutSession) {
+      io.to(result.room.code).emit('wipeout_static', result.room.wipeoutSession.getStaticCourse());
+      io.to(result.room.code).emit('wipeout_state', result.room.wipeoutSession.getTickState(Date.now()));
+    }
+    if (typeof callback === 'function') callback({ success: true });
+  });
+
+  socket.on('wipeout_return_setup', (callback) => {
+    const result = returnWipeoutToSetup(socket.id);
+    if (result?.error) {
+      if (typeof callback === 'function') callback({ success: false, error: result.error });
+      return;
+    }
+    if (result?.room?.wipeoutSession) {
+      io.to(result.room.code).emit('wipeout_state', result.room.wipeoutSession.getTickState(Date.now()));
+    }
+    if (typeof callback === 'function') callback({ success: true });
+  });
+
+  socket.on('wipeout_input', (data) => {
+    handleWipeoutInput(socket.id, data);
+  });
+
   // Return to Lobby
   socket.on('return_to_lobby', (callback) => {
     const room = getRoomBySocket(socket.id);
@@ -881,6 +1061,7 @@ io.on('connection', (socket) => {
       stopSnakeLoop(room.code);
       stopSurvivalLoop(room.code);
       stopRacingLoop(room.code);
+      stopWipeoutLoop(room.code);
     }
     const result = returnToLobby(socket.id);
     if (result.error) {
@@ -1006,6 +1187,7 @@ io.on('connection', (socket) => {
         stopSnakeLoop(result.room.code);
         stopSurvivalLoop(result.room.code);
         stopRacingLoop(result.room.code);
+        stopWipeoutLoop(result.room.code);
       }
       checkGameCompletion(result.room);
       io.to(result.room.code).emit('room_updated', result.room);
@@ -1025,6 +1207,7 @@ io.on('connection', (socket) => {
         stopSnakeLoop(result.room.code);
         stopSurvivalLoop(result.room.code);
         stopRacingLoop(result.room.code);
+        stopWipeoutLoop(result.room.code);
       }
       checkGameCompletion(result.room);
       io.to(result.room.code).emit('room_updated', result.room);

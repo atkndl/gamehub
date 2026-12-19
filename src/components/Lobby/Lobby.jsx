@@ -10,7 +10,7 @@ import LiveChat from '../Common/LiveChat';
 import { Copy, Check, Share2, Play, Users, Crown, Settings2, CheckCircle2, Sparkles, Zap, Flame, Snowflake, Shield, Mic, VolumeX } from 'lucide-react';
 
 export default function Lobby() {
-  const { room, player, showToast, updateProfile, updateWordleConfig, startWordle, startSnake, startSurvival, startLiarsBar, startRacing, selectGame } = useGame();
+  const { room, player, showToast, updateProfile, updateWordleConfig, startWordle, startSnake, startSurvival, startLiarsBar, startRacing, startWipeout, selectGame } = useGame();
   const { micEnabled, speakerEnabled, peerVoiceStates, speakingPeers } = useVoice();
   const [copied, setCopied] = useState(false);
   const [configModalOpen, setConfigModalOpen] = useState(false);
@@ -18,9 +18,10 @@ export default function Lobby() {
   const [survivalModalOpen, setSurvivalModalOpen] = useState(false);
   const [racingModalOpen, setRacingModalOpen] = useState(false);
 
-  // Preload Three.js Survival 3D bundle in background while in Lobby so match starts INSTANTLY (zero blue/loading wait!)
+  // Preload 3D game bundles in background while in Lobby so matches start INSTANTLY!
   useEffect(() => {
     import('../Survival3D/Survival3DGame').catch(() => {});
+    import('../Wipeout/WipeoutGame').catch(() => {});
   }, []);
 
   if (!room) return null;
@@ -523,7 +524,7 @@ export default function Lobby() {
                 </div>
 
                 <h3 className="font-heading font-black text-base text-slate-900 mb-0.5">
-                  Survival 3D (Three.js)
+                  Survival 3D
                 </h3>
                 <p className="text-xs text-slate-500 mb-2.5">
                   Scooter • Airdrop • Jump Pad • AI Botlar & Modüler Ayarlar
@@ -604,6 +605,70 @@ export default function Lobby() {
                     <Settings2 className="w-3.5 h-3.5" />
                     Kuralları Gör
                   </button>
+                )}
+              </div>
+            </div>
+
+            {/* Card 3C: Wipeout 3D (Engelli Parkur & 4 Tema) */}
+            <div
+              className={`bg-white rounded-2xl p-5 border-2 transition-all flex flex-col justify-between ${
+                room.selectedGame === 'wipeout'
+                  ? 'border-pink-500/90 shadow-md shadow-pink-500/15'
+                  : 'border-slate-200 hover:border-slate-300 opacity-90'
+              }`}
+            >
+              <div>
+                <div className="flex items-center justify-between mb-3">
+                  <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-pink-500 via-amber-400 to-cyan-500 text-white flex items-center justify-center text-xl shadow-xs">
+                    🎢
+                  </div>
+                  {room.selectedGame === 'wipeout' ? (
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-pink-100 text-pink-800">
+                      Aktif Oyun
+                    </span>
+                  ) : (
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-gradient-to-r from-pink-500 to-amber-500 text-white">
+                      YENİ!
+                    </span>
+                  )}
+                </div>
+
+                <h3 className="font-heading font-black text-base text-slate-900 mb-0.5">
+                  Wipeout 3D
+                </h3>
+                <p className="text-xs text-slate-500 mb-2.5">
+                  Engelli Parkur • 4 Tema + Rastgele Çark • Rakip Sataşma Yetenekleri
+                </p>
+
+                <div className="p-2 rounded-xl bg-pink-50/70 border border-pink-100 text-[11px] text-slate-700 font-semibold mb-3 flex items-center justify-between gap-1">
+                  <span>🍬 🌆 🧱 📦</span>
+                  <span className="text-pink-300">•</span>
+                  <span className="text-pink-700 font-bold">İlk Bitişe Koş!</span>
+                </div>
+              </div>
+
+              <div>
+                {isHost ? (
+                  room.selectedGame === 'wipeout' ? (
+                    <button
+                      onClick={() => startWipeout()}
+                      className="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-pink-500 via-rose-500 to-amber-500 hover:from-pink-600 hover:to-amber-600 text-white font-heading font-bold text-xs tracking-wide shadow-xs active:scale-95 transition flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <Play className="w-3.5 h-3.5 fill-current" />
+                      Wipeout 3D Başlat
+                    </button>
+                  ) : (
+                    <button
+                      onClick={() => selectGame('wipeout')}
+                      className="w-full py-2.5 px-4 rounded-xl bg-slate-100 hover:bg-pink-50 text-slate-700 hover:text-pink-700 font-heading font-bold text-xs transition flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      Wipeout 3D'yi Seç
+                    </button>
+                  )
+                ) : (
+                  <div className="w-full py-2.5 px-3 rounded-xl bg-slate-100 text-slate-500 font-bold text-xs text-center">
+                    Oda sahibi başlatabilir
+                  </div>
                 )}
               </div>
             </div>

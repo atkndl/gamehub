@@ -20,6 +20,10 @@ export function GameProvider({ children }) {
   const [liarsBarState, setLiarsBarState] = useState(null);
   const [racingState, setRacingState] = useState(null);
   const [racingGameOverData, setRacingGameOverData] = useState(null);
+  const [wipeoutState, setWipeoutState] = useState(null);
+  const wipeoutStateRef = useRef(null);
+  const wipeoutStaticRef = useRef(null);
+  const lastWipeoutHudSyncRef = useRef(0);
   const [toastMessage, setToastMessage] = useState(null);
 
   // High-frequency Survival state refs (bypasses 25Hz React full-tree re-renders for Canvas!)
@@ -128,6 +132,9 @@ export function GameProvider({ children }) {
       setLiarsBarState(null);
       setRacingState(null);
       setRacingGameOverData(null);
+      setWipeoutState(null);
+      wipeoutStateRef.current = null;
+      wipeoutStaticRef.current = null;
       setOpponentProgress({});
       setRoom(updatedRoom);
       showToast('Oda lobiye döndü 🏠');
@@ -346,6 +353,43 @@ export function GameProvider({ children }) {
       showToast(`Yarış Sona Erdi! Şampiyon: ${data.winner || 'Biri'} 🏁🏆`, 5000);
     }
 
+    function handleWipeoutStatic(courseData) {
+      if (!courseData) return;
+      wipeoutStaticRef.current = courseData;
+    }
+
+    function handleWipeoutState(st) {
+      if (!st) return;
+      const now = Date.now();
+      if (!wipeoutStaticRef.current || wipeoutStaticRef.current.sessionId !== st.sessionId) {
+        socket.emit('wipeout_request_sync');
+      }
+      const prev = wipeoutStateRef.current;
+      wipeoutStateRef.current = st;
+
+      const urgent =
+        !prev ||
+        prev.phase !== st.phase ||
+        prev.themeId !== st.themeId ||
+        prev.mapId !== st.mapId ||
+        prev.botCount !== st.botCount ||
+        prev.rouletteTargetTheme !== st.rouletteTargetTheme ||
+        (prev.players?.find(p => p.id === socket.id)?.skill !== st.players?.find(p => p.id === socket.id)?.skill) ||
+        (prev.players?.find(p => p.id === socket.id)?.checkpointIndex !== st.players?.find(p => p.id === socket.id)?.checkpointIndex);
+
+      if (urgent || now - lastWipeoutHudSyncRef.current >= 120) {
+        lastWipeoutHudSyncRef.current = now;
+        setWipeoutState(st);
+      }
+    }
+
+    function handleWipeoutEvents(events) {
+      if (!Array.isArray(events)) return;
+      try {
+        window.dispatchEvent(new CustomEvent('wipeout3d_events', { detail: events }));
+      } catch (e) {}
+    }
+
     socket.on('room_updated', handleRoomUpdated);
     socket.on('game_started', handleGameStarted);
     socket.on('opponent_updated', handleOpponentUpdated);
@@ -364,6 +408,9 @@ export function GameProvider({ children }) {
     socket.on('racing_state', handleRacingState);
     socket.on('racing_events', handleRacingEvents);
     socket.on('racing_game_over', handleRacingGameOver);
+    socket.on('wipeout_static', handleWipeoutStatic);
+    socket.on('wipeout_state', handleWipeoutState);
+    socket.on('wipeout_events', handleWipeoutEvents);
     socket.on('lobby_returned', handleLobbyReturned);
     socket.on('chat_received', handleChatReceived);
 
@@ -386,6 +433,9 @@ export function GameProvider({ children }) {
       socket.off('racing_state', handleRacingState);
       socket.off('racing_events', handleRacingEvents);
       socket.off('racing_game_over', handleRacingGameOver);
+      socket.off('wipeout_static', handleWipeoutStatic);
+      socket.off('wipeout_state', handleWipeoutState);
+      socket.off('wipeout_events', handleWipeoutEvents);
       socket.off('lobby_returned', handleLobbyReturned);
       socket.off('chat_received', handleChatReceived);
     };
@@ -664,6 +714,42 @@ export function GameProvider({ children }) {
     });
   }, [showToast]);
 
+  // Wipeout 3D Actions
+  const startWipeout = useCallback((config = null) => {
+    return new Promise((resolve, reject) => {
+      socket.emit('start_wipeout', config, (res) => {
+        if (res && res.success) {
+          resolve(true);
+        } else {
+          showToast(res ? res.error : 'Wipeout başlatılamadı');
+          reject(new Error(res?.error));
+        }
+      });
+    });
+  }, [showToast]);
+
+  const updateWipeoutSetup = useCallback((config) => {
+    socket.emit('wipeout_update_setup', config);
+  }, []);
+
+  const triggerWipeoutRoulette = useCallback((autoStart = false) => {
+    socket.emit('wipeout_roulette', { autoStart });
+  }, []);
+
+  const launchWipeoutRace = useCallback(() => {
+    socket.emit('wipeout_launch_race', (res) => {
+      if (res && !res.success) showToast(res.error || 'Yarış başlatılamadı');
+    });
+  }, [showToast]);
+
+  const returnWipeoutToSetup = useCallback(() => {
+    socket.emit('wipeout_return_setup');
+  }, []);
+
+  const sendWipeoutInput = useCallback((inputData) => {
+    socket.emit('wipeout_input', inputData);
+  }, []);
+
   return (
     <GameContext.Provider
       value={{
@@ -686,6 +772,9 @@ export function GameProvider({ children }) {
         liarsBarState,
         racingState,
         racingGameOverData,
+        wipeoutState,
+        wipeoutStateRef,
+        wipeoutStaticRef,
         toastMessage,
         showToast,
         createRoom,
@@ -718,7 +807,13 @@ export function GameProvider({ children }) {
         updateRacingConfig,
         startRacing,
         sendRacingInput,
-        racingRematch
+        racingRematch,
+        startWipeout,
+        updateWipeoutSetup,
+        triggerWipeoutRoulette,
+        launchWipeoutRace,
+        returnWipeoutToSetup,
+        sendWipeoutInput
       }}
     >
       {children}
