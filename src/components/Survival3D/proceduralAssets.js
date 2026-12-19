@@ -806,88 +806,71 @@ export function createPlayerRig(player, isSelf, assetLib) {
     return m;
   };
 
-  // --- Athletic Tactical Operator Legs (Crisp stride, no stubby duck-waddle!) ---
-  const pantsMat = makeMat({ color: 0x263449 });
-  const bootMat = makeMat({ color: 0x0f172a });
-  const armorTrimMat = makeMat({ color: 0x475569 });
+  // --- Articulated Legs (Restored smooth lively stride & clear foot visibility!) ---
+  const pantsMat = makeMat({ color: 0x334155 });
+  const bootMat = makeMat({ color: 0x1e293b });
 
   const makeLeg = (zOffset) => {
     const hip = new THREE.Group();
-    hip.position.set(0, 14.5, zOffset);
-    const legMesh = new THREE.Mesh(new THREE.CapsuleGeometry(3.8, 7.2, 5, 8), pantsMat);
-    legMesh.position.set(0, -5.8, 0);
+    hip.position.set(0, 12, zOffset);
+    const legMesh = new THREE.Mesh(new THREE.CapsuleGeometry(4.2, 4.5, 6, 8), pantsMat);
+    legMesh.position.set(0, -4.5, 0);
     hip.add(legMesh);
 
-    const kneePad = new THREE.Mesh(new THREE.BoxGeometry(3.2, 3.6, 4.8), armorTrimMat);
-    kneePad.position.set(2.8, -5.8, 0);
-    hip.add(kneePad);
-
-    const boot = new THREE.Mesh(new THREE.BoxGeometry(10.2, 5.2, 6.4), bootMat);
-    boot.position.set(2.2, -12.0, 0);
+    const boot = new THREE.Mesh(new THREE.BoxGeometry(10.5, 5.2, 7.6), bootMat);
+    boot.position.set(2.2, -9.5, 0);
     hip.add(boot);
     return hip;
   };
 
-  const leftLegHip = makeLeg(-5.6);
-  const rightLegHip = makeLeg(5.6);
+  const leftLegHip = makeLeg(-6.2);
+  const rightLegHip = makeLeg(6.2);
   lowerBodyPivot.add(leftLegHip, rightLegHip);
 
-  // --- Athletic Tactical Upper Body (Armored shoulder pads, utility belt & backpack!) ---
+  // --- Smooth Rounded Tactical Torso (Clean silhouette + tactical backpack & visor!) ---
   const torsoPivot = new THREE.Group();
-  torsoPivot.position.set(0, 14, 0);
+  torsoPivot.position.set(0, 11, 0);
   upperBodyPivot.add(torsoPivot);
 
   const torsoMat = makeMat({ color: outfitColor });
-  const torso = new THREE.Mesh(new THREE.BoxGeometry(15.5, 20, 21), torsoMat);
-  torso.position.set(0, 11.5, 0);
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(13, 8, 8, 14), torsoMat);
+  torso.position.set(0, 11, 0);
   torso.castShadow = true;
   torso.receiveShadow = true;
   torsoPivot.add(torso);
 
-  // Tactical Utility Belt
-  const belt = new THREE.Mesh(new THREE.BoxGeometry(17, 4.2, 22.5), bootMat);
-  belt.position.set(0, 2.2, 0);
-  torsoPivot.add(belt);
-
-  // Armored Tactical Shoulder Pads
-  [-12.5, 12.5].forEach(sz => {
-    const pad = new THREE.Mesh(new THREE.BoxGeometry(11, 6.5, 6.2), armorTrimMat);
-    pad.position.set(0, 19.5, sz);
-    torsoPivot.add(pad);
-  });
-
-  // Sleek Tactical Collar Bandana
+  // Sleek Tactical Collar Scarf
   const scarfMat = makeMat({ color: scarfColor });
-  const scarf = new THREE.Mesh(new THREE.TorusGeometry(8.5, 2.2, 6, 14), scarfMat);
+  const scarf = new THREE.Mesh(new THREE.TorusGeometry(10.2, 2.8, 8, 16), scarfMat);
   scarf.rotation.x = Math.PI / 2;
-  scarf.position.set(0, 22.2, 0);
+  scarf.position.set(0, 20.5, 0);
   torsoPivot.add(scarf);
 
-  const scarfTail = new THREE.Mesh(new THREE.BoxGeometry(8.5, 2.4, 5.2), scarfMat);
-  scarfTail.position.set(-10.5, 20.4, 0);
-  scarfTail.rotation.z = 0.25;
+  const scarfTail = new THREE.Mesh(new THREE.BoxGeometry(9.5, 2.8, 6.0), scarfMat);
+  scarfTail.position.set(-12, 18.5, 0);
+  scarfTail.rotation.z = 0.35;
   torsoPivot.add(scarfTail);
 
   // Tactical Military Backpack on back (-X)
   const packMat = makeMat({ color: 0x334155 });
-  const pack = new THREE.Mesh(new THREE.BoxGeometry(8.5, 15.5, 14.5), packMat);
-  pack.position.set(-11.5, 12.2, 0);
+  const pack = new THREE.Mesh(new THREE.BoxGeometry(9.0, 14.5, 14.5), packMat);
+  pack.position.set(-12.2, 11.5, 0);
   pack.castShadow = true;
   torsoPivot.add(pack);
-  const packStrap = new THREE.Mesh(new THREE.BoxGeometry(9.0, 2.8, 15.0), makeMat({ color: 0xf59e0b }));
-  packStrap.position.set(-11.5, 15.5, 0);
+  const packStrap = new THREE.Mesh(new THREE.BoxGeometry(9.5, 2.8, 15.0), makeMat({ color: 0xf59e0b }));
+  packStrap.position.set(-12.2, 14.5, 0);
   torsoPivot.add(packStrap);
 
-  // Armor Vest (sleek tactical plate carrier when vestLevel > 0)
+  // Armor Vest (chunky tactical vest when vestLevel > 0)
   const vestMat = makeMat({ color: 0x2563eb });
-  const vestMesh = new THREE.Mesh(new THREE.BoxGeometry(18.2, 14.5, 23.2), vestMat);
-  vestMesh.position.set(0, 12, 0);
+  const vestMesh = new THREE.Mesh(new THREE.CylinderGeometry(14.8, 14.4, 15.5, 14), vestMat);
+  vestMesh.position.set(0, 11, 0);
   vestMesh.visible = false;
   torsoPivot.add(vestMesh);
 
-  // --- Stylized Heroic Tactical Head (Sleek visor goggles, serious-cool proportions!) ---
+  // --- Stylized Heroic Tactical Head (Sleek visor goggles) ---
   const headPivot = new THREE.Group();
-  headPivot.position.set(0, 31.5, 0);
+  headPivot.position.set(0, 29.5, 0);
   torsoPivot.add(headPivot);
 
   const skinMat = makeMat({ color: 0xf1c7a1 });

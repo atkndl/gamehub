@@ -2016,26 +2016,26 @@ function Survival3DCanvas({
           rig.lowerBodyPivot.rotation.y = -rig.moveAngle;
           rig.upperBodyPivot.rotation.y = onScooter ? -rig.moveAngle : -entry.angle;
 
-          // Athletic tactical stride (crisp, purposeful soldier sprint — zero goofy duck waddle!)
-          const stride = Math.sin(rig.walkPhase) * 0.58 * rig.runBlend;
+          // Restored smooth, lively natural walking stride
+          const stride = Math.sin(rig.walkPhase) * 0.72 * rig.runBlend;
           rig.leftLegHip.rotation.z = stride;
           rig.rightLegHip.rotation.z = -stride;
-          rig.leftLegHip.position.y = 14.5 + Math.max(0, Math.cos(rig.walkPhase)) * 1.9 * rig.runBlend;
-          rig.rightLegHip.position.y = 14.5 + Math.max(0, -Math.cos(rig.walkPhase)) * 1.9 * rig.runBlend;
+          rig.leftLegHip.position.y = 12 + Math.max(0, Math.cos(rig.walkPhase)) * 3.2 * rig.runBlend;
+          rig.rightLegHip.position.y = 12 + Math.max(0, -Math.cos(rig.walkPhase)) * 3.2 * rig.runBlend;
 
-          // Subtle grounded torso poise, slight forward tactical lean, emote hop & calm breathing
-          const idleBreath = Math.sin(frameNow * 0.0038) * (1 - rig.runBlend);
-          const runBounce = Math.abs(Math.sin(rig.walkPhase)) * 1.45 * rig.runBlend;
-          const emoteBounce = p.activeEmote ? Math.abs(Math.sin(frameNow * 0.015)) * 8.5 : 0;
-          rig.torsoPivot.position.y = 14 + runBounce + idleBreath * 0.5 + emoteBounce;
-          rig.torsoPivot.rotation.z = onScooter ? -0.14 : (-0.08 * rig.runBlend);
-          rig.torsoPivot.rotation.x = 0; // Eliminate side-to-side duck waddle completely!
-          rig.scarfTail.rotation.z = 0.24 + Math.sin(rig.walkPhase * 2) * 0.16 * (onScooter ? 1.1 : rig.runBlend) + Math.sin(frameNow * 0.005) * 0.05;
-          rig.headPivot.rotation.z = 0.05 * rig.runBlend;
+          // Natural torso bounce, lean, emote hop & idle breathing
+          const idleBreath = Math.sin(frameNow * 0.0042) * (1 - rig.runBlend);
+          const runBounce = Math.abs(Math.sin(rig.walkPhase)) * 4.2 * rig.runBlend;
+          const emoteBounce = p.activeEmote ? Math.abs(Math.sin(frameNow * 0.015)) * 9 : 0;
+          rig.torsoPivot.position.y = 11 + runBounce + idleBreath * 0.8 + emoteBounce;
+          rig.torsoPivot.rotation.z = onScooter ? -0.14 : (-0.13 * rig.runBlend);
+          rig.torsoPivot.rotation.x = Math.cos(rig.walkPhase) * 0.08 * rig.runBlend;
+          rig.scarfTail.rotation.z = 0.28 + Math.sin(rig.walkPhase * 2) * 0.25 * (onScooter ? 1.2 : rig.runBlend) + Math.sin(frameNow * 0.005) * 0.08;
+          rig.headPivot.rotation.z = 0.08 * rig.runBlend;
 
           // Keep contact shadow grounded below even during Jump Pad flights!
           rig.contactShadow.position.y = 0.4 - (entry.yHeight + rideLift);
-          const shadowScale = Math.max(0.35, 1 - runBounce * 0.03 - entry.yHeight * 0.003);
+          const shadowScale = Math.max(0.35, 1 - runBounce * 0.035 - entry.yHeight * 0.003);
           rig.contactShadow.scale.set(shadowScale, shadowScale, 1);
 
           // Armor Vest, Helmet & Hats

@@ -38,6 +38,104 @@ export const SURVIVAL_EMOTES = [
   { id: 'gg', icon: '🏆', label: 'GG!' }
 ];
 
+export const BOT_DIFFICULTY_PROFILES = {
+  easy: {
+    id: 'easy',
+    label: 'Düşük',
+    badge: '🟢',
+    thinkMinMs: 420,
+    thinkMaxMs: 620,
+    aggroRange: 390,
+    shootRange: 365,
+    aimJitter: 0.42,
+    leadFactor: 0,
+    speedFactor: 0.82,
+    healThreshold: 36,
+    lootRangeUnarmed: 340,
+    lootRangeArmed: 110,
+    shootChance: 0.65,
+    strafeEnabled: false,
+    useScooters: false,
+    huntAirdrops: false,
+    throwGrenades: false,
+    dodgeHazards: false
+  },
+  medium: {
+    id: 'medium',
+    label: 'Orta',
+    badge: '🟡',
+    thinkMinMs: 220,
+    thinkMaxMs: 340,
+    aggroRange: 560,
+    shootRange: 520,
+    aimJitter: 0.16,
+    leadFactor: 0.35,
+    speedFactor: 0.95,
+    healThreshold: 60,
+    lootRangeUnarmed: 430,
+    lootRangeArmed: 190,
+    shootChance: 0.90,
+    strafeEnabled: true,
+    useScooters: true,
+    huntAirdrops: false,
+    throwGrenades: false,
+    dodgeHazards: false
+  },
+  hard: {
+    id: 'hard',
+    label: 'İyi',
+    badge: '🔴',
+    thinkMinMs: 115,
+    thinkMaxMs: 185,
+    aggroRange: 740,
+    shootRange: 690,
+    aimJitter: 0.05,
+    leadFactor: 0.82,
+    speedFactor: 1.0,
+    healThreshold: 74,
+    lootRangeUnarmed: 560,
+    lootRangeArmed: 290,
+    shootChance: 1.0,
+    strafeEnabled: true,
+    useScooters: true,
+    huntAirdrops: true,
+    throwGrenades: true,
+    dodgeHazards: true
+  }
+};
+
+export function normalizeBotMix(botCount, rawMix = null) {
+  const total = Math.max(0, Math.min(10, Math.round(Number(botCount ?? 5) || 0)));
+  if (total === 0) return { easy: 0, medium: 0, hard: 0 };
+
+  if (rawMix && typeof rawMix === 'object') {
+    const e = Math.max(0, Math.round(Number(rawMix.easy) || 0));
+    const m = Math.max(0, Math.round(Number(rawMix.medium) || 0));
+    const h = Math.max(0, Math.round(Number(rawMix.hard) || 0));
+    const sum = e + m + h;
+    if (sum === total) {
+      return { easy: e, medium: m, hard: h };
+    }
+    if (sum > 0) {
+      let ne = Math.floor((e / sum) * total);
+      let nh = Math.floor((h / sum) * total);
+      let nm = total - ne - nh;
+      if (nm < 0) {
+        nm = 0;
+        ne = Math.min(total, ne);
+        nh = total - ne;
+      }
+      return { easy: ne, medium: nm, hard: nh };
+    }
+  }
+
+  if (total === 5) return { easy: 2, medium: 2, hard: 1 };
+  if (total === 10) return { easy: 3, medium: 4, hard: 3 };
+  const easy = Math.floor(total * 0.35);
+  const hard = Math.floor(total * 0.25);
+  return { easy, medium: total - easy - hard, hard };
+}
+
 const BOT_PROFILES = [
   { name: 'Bot Tilki', avatar: '🦊', hat: 'ninja' },
   { name: 'Bot Panda', avatar: '🐼', hat: 'chef' },
@@ -328,6 +426,7 @@ export class SurvivalSession {
     this.botCount = this.features.aiBots
       ? Math.max(0, Math.min(10, Number(config.botCount ?? (this.variant === 'survival3d' ? 5 : 0))))
       : 0;
+    this.botMix = normalizeBotMix(this.botCount, config.botMix);
 
     this.mapSize = MAP_SIZE;
 
@@ -407,12 +506,14 @@ export class SurvivalSession {
 
     const createEntrant = (p, idx, isBot = false) => {
       const spawn = this.getSpawnPosition(idx, totalEntrants);
+      const botDiff = isBot ? (p.botDifficulty || 'medium') : null;
       this.players[p.id] = {
         id: p.id,
         name: p.name || `Oyuncu ${idx + 1}`,
         avatar: p.avatar || '🎖️',
         hat: p.survivalHat || p.hat || 'none',
         isBot,
+        botDifficulty: botDiff,
         x: spawn.x,
         y: spawn.y,
         z: 0,
@@ -467,10 +568,13 @@ export class SurvivalSession {
         healingUntil: 0,
         inCloud: false,
         botAi: isBot ? {
+          difficulty: botDiff || 'medium',
           nextThinkAt: this.startTime + 400 + Math.random() * 600,
           roamX: 600 + Math.random() * (MAP_SIZE - 1200),
           roamY: 600 + Math.random() * (MAP_SIZE - 1200),
           strafeDir: Math.random() < 0.5 ? 1 : -1,
+          nextStrafeFlipAt: this.startTime + 2000 + Math.random() * 2000,
+          lastGrenadeAt: 0,
           stuckCheckAt: this.startTime + 1500,
           lastCheckX: spawn.x,
           lastCheckY: spawn.y
@@ -482,13 +586,23 @@ export class SurvivalSession {
 
     if (this.botCount > 0) {
       const shuffledBots = [...BOT_PROFILES].sort(() => Math.random() - 0.5);
+      // Build exact difficulty tier list matching botMix ({ easy, medium, hard })
+      const tierQueue = [];
+      for (let i = 0; i < (this.botMix.easy || 0); i++) tierQueue.push('easy');
+      for (let i = 0; i < (this.botMix.medium || 0); i++) tierQueue.push('medium');
+      for (let i = 0; i < (this.botMix.hard || 0); i++) tierQueue.push('hard');
+      while (tierQueue.length < this.botCount) tierQueue.push('medium');
+
       for (let b = 0; b < this.botCount; b++) {
         const bp = shuffledBots[b % shuffledBots.length];
+        const diffKey = tierQueue[b] || 'medium';
+        const diffMeta = BOT_DIFFICULTY_PROFILES[diffKey] || BOT_DIFFICULTY_PROFILES.medium;
         createEntrant({
           id: `bot_${b + 1}_${this.sessionId.slice(0, 4)}`,
-          name: bp.name,
+          name: `${bp.name} (${diffMeta.label})`,
           avatar: bp.avatar,
-          hat: bp.hat
+          hat: bp.hat,
+          botDifficulty: diffKey
         }, playerArray.length + b, true);
       }
     }
@@ -1767,9 +1881,16 @@ export class SurvivalSession {
     for (const bot of allPlayers) {
       if (!bot.isBot || !bot.isAlive || !bot.botAi) continue;
       if (now < bot.botAi.nextThinkAt) continue;
-      bot.botAi.nextThinkAt = now + 220 + Math.random() * 140;
 
       const ai = bot.botAi;
+      const prof = BOT_DIFFICULTY_PROFILES[ai.difficulty || bot.botDifficulty || 'medium'] || BOT_DIFFICULTY_PROFILES.medium;
+      ai.nextThinkAt = now + prof.thinkMinMs + Math.random() * (prof.thinkMaxMs - prof.thinkMinMs);
+
+      // Periodic strafe direction switch for smarter combat unpredictability
+      if (prof.strafeEnabled && now >= (ai.nextStrafeFlipAt || 0)) {
+        ai.strafeDir *= -1;
+        ai.nextStrafeFlipAt = now + (ai.difficulty === 'hard' ? (1100 + Math.random() * 1400) : (2200 + Math.random() * 2000));
+      }
 
       // Anti-stuck check
       if (now >= ai.stuckCheckAt) {
@@ -1783,17 +1904,17 @@ export class SurvivalSession {
         ai.stuckCheckAt = now + 1600;
       }
 
-      // 1. Heal if wounded and safe
-      if (!bot.healingItem && bot.hp < 62) {
+      // 1. Heal if wounded (threshold depends on difficulty tier!)
+      if (!bot.healingItem && bot.hp < prof.healThreshold) {
         if (bot.heals.medkit > 0) this.useHealingItem(bot, 'medkit');
         else if (bot.heals.bandage > 0) this.useHealingItem(bot, 'bandage');
-      } else if (!bot.healingItem && bot.boost < 30 && bot.heals.soda > 0) {
+      } else if (!bot.healingItem && bot.boost < (ai.difficulty === 'hard' ? 65 : 30) && bot.heals.soda > 0) {
         this.useHealingItem(bot, 'soda');
       }
 
-      // 2. Find closest VISIBLE enemy (respecting bushes, clouds & smoke!)
+      // 2. Find closest VISIBLE enemy (sight range scales by difficulty tier!)
       let enemy = null;
-      let enemyDist = 560;
+      let enemyDist = prof.aggroRange;
       for (const other of allPlayers) {
         if (other.id === bot.id || !other.isAlive) continue;
         const d = distance(bot.x, bot.y, other.x, other.y);
@@ -1819,6 +1940,35 @@ export class SurvivalSession {
         bot.ammo[activeW.ammoType] = 30;
       }
 
+      // Priority 0 (Hard bots): Actively dodge active bombardment missiles & live frag grenades!
+      if (prof.dodgeHazards) {
+        let hazardX = null;
+        let hazardY = null;
+        for (const g of this.thrownGrenades) {
+          if (g.kind === 'frag' && distance(bot.x, bot.y, g.x, g.y) < (g.radius || 130) + 55) {
+            hazardX = g.x;
+            hazardY = g.y;
+            break;
+          }
+        }
+        if (hazardX === null && this.bombardment && this.bombardment.shells) {
+          for (const sh of this.bombardment.shells) {
+            if (distance(bot.x, bot.y, sh.x, sh.y) < (sh.impactRadius || 102) + 55) {
+              hazardX = sh.x;
+              hazardY = sh.y;
+              break;
+            }
+          }
+        }
+        if (hazardX !== null) {
+          const fleeAng = Math.atan2(bot.y - hazardY, bot.x - hazardX);
+          bot.movement = { x: Math.cos(fleeAng), y: Math.sin(fleeAng) };
+          bot.angle = fleeAng;
+          bot.isShooting = false;
+          continue;
+        }
+      }
+
       // Priority A: Flee Red Zone toward targetX/targetY
       if (outsideOrEdge) {
         const ang = Math.atan2((this.zone.targetY || this.zone.y) - bot.y, (this.zone.targetX || this.zone.x) - bot.x);
@@ -1826,26 +1976,41 @@ export class SurvivalSession {
         bot.angle = ang;
         bot.isShooting = false;
         bot.isBoosting = Boolean(bot.scooterId);
-        // Hop on nearby scooter when running from zone!
-        if (!bot.scooterId && this.features.scooters) {
+        if (prof.useScooters && !bot.scooterId && this.features.scooters) {
           this.tryMountNearbyScooter(bot);
         }
         continue;
       }
 
-      // Priority B: Grab nearby loot or open airdrop
+      // Priority B: Grab nearby loot or hunt landed Airdrops
       if (!bot.scooterId) {
         this.tryOpenNearbyAirdrop(bot);
       }
+      if (prof.huntAirdrops && (!enemy || enemyDist > 380)) {
+        const targetDrop = this.airdrops.find(a => a.landed && !a.opened && distance(bot.x, bot.y, a.x, a.y) < 760);
+        if (targetDrop) {
+          const dDrop = distance(bot.x, bot.y, targetDrop.x, targetDrop.y);
+          const ang = Math.atan2(targetDrop.y - bot.y, targetDrop.x - bot.x);
+          bot.movement = { x: Math.cos(ang), y: Math.sin(ang) };
+          bot.angle = ang;
+          bot.isShooting = false;
+          if (dDrop < 95) {
+            if (bot.scooterId) this.dismountScooter(bot);
+            this.tryOpenNearbyAirdrop(bot);
+          }
+          continue;
+        }
+      }
+
       let wantLoot = null;
-      let wantLootDist = hasGun ? 180 : 420;
+      let wantLootDist = hasGun ? prof.lootRangeArmed : prof.lootRangeUnarmed;
       for (const item of this.loot) {
         const needed =
           (!hasGun && item.type === 'weapon') ||
           (item.type === 'vest' && item.level > bot.vestLevel) ||
           (item.type === 'helmet' && item.level > bot.helmetLevel) ||
-          (item.type === 'heal' && (bot.heals[item.itemKey] || 0) < 2) ||
-          (item.type === 'weapon' && (item.itemKey === 'awm' || item.itemKey === 'rpg'));
+          (item.type === 'heal' && (bot.heals[item.itemKey] || 0) < (ai.difficulty === 'hard' ? 3 : 2)) ||
+          (item.type === 'weapon' && (item.itemKey === 'awm' || item.itemKey === 'rpg' || (ai.difficulty === 'hard' && hasGun && bot.weapons.primary?.id === 'm9' && (item.itemKey === 'ak47' || item.itemKey === 'm4a1'))));
         if (!needed) continue;
         const d = distance(bot.x, bot.y, item.x, item.y);
         if (d < wantLootDist) {
@@ -1869,18 +2034,32 @@ export class SurvivalSession {
       // Priority C: Engage enemy!
       if (enemy && (hasGun || enemyDist < 140)) {
         if (bot.scooterId) this.dismountScooter(bot);
-        const toEnemy = Math.atan2(enemy.y - bot.y, enemy.x - bot.x);
-        // Fair human-like slight aim variance
-        bot.angle = toEnemy + (Math.random() - 0.5) * 0.14;
-        const desiredDist = hasGun ? 240 : 45;
+        // Predictive target leading for Medium / Hard bots!
+        const leadSteps = prof.leadFactor * Math.min(18, enemyDist / 28);
+        const predX = enemy.x + (enemy.movement?.x || 0) * 6.5 * leadSteps;
+        const predY = enemy.y + (enemy.movement?.y || 0) * 6.5 * leadSteps;
+        const toEnemy = Math.atan2(predY - bot.y, predX - bot.x);
+        bot.angle = toEnemy + (Math.random() - 0.5) * 2 * prof.aimJitter;
+
+        // Hard bots tactically lob a frag grenade when enemy is at sweet-spot range!
+        if (prof.throwGrenades && bot.grenades > 0 && enemyDist > 170 && enemyDist < 420 && (now - (ai.lastGrenadeAt || 0)) > 7500) {
+          ai.lastGrenadeAt = now;
+          this.throwTacticalGrenade(bot, 'frag', predX, predY);
+        }
+
+        const desiredDist = hasGun ? (ai.difficulty === 'hard' ? 290 : 240) : 45;
         let moveAng = toEnemy;
-        if (enemyDist < desiredDist * 0.7) {
-          moveAng = toEnemy + Math.PI + ai.strafeDir * 0.6;
-        } else if (enemyDist < desiredDist * 1.4) {
-          moveAng = toEnemy + ai.strafeDir * (Math.PI / 2);
+        if (ai.difficulty === 'hard' && bot.hp < 42 && hasGun) {
+          // Tactical kite backwards when wounded!
+          moveAng = toEnemy + Math.PI + ai.strafeDir * 0.45;
+        } else if (enemyDist < desiredDist * 0.72) {
+          moveAng = toEnemy + Math.PI + (prof.strafeEnabled ? ai.strafeDir * 0.6 : 0);
+        } else if (enemyDist < desiredDist * 1.45) {
+          moveAng = prof.strafeEnabled ? (toEnemy + ai.strafeDir * (Math.PI / 2)) : toEnemy;
         }
         bot.movement = { x: Math.cos(moveAng), y: Math.sin(moveAng) };
-        bot.isShooting = enemyDist < (hasGun ? 520 : 85);
+        const inShootRange = enemyDist < (hasGun ? prof.shootRange : 85);
+        bot.isShooting = inShootRange && (Math.random() <= prof.shootChance);
         continue;
       }
 
@@ -2013,7 +2192,10 @@ export class SurvivalSession {
       }
 
       // Base agile speed (6.8 pixels per 40ms baseline tick, delta-time scaled)
-      const moveSpeed = 6.8 * speedMultiplier * dtScale;
+      const botSpeedFactor = p.isBot
+        ? (BOT_DIFFICULTY_PROFILES[p.botDifficulty || 'medium']?.speedFactor ?? 0.95)
+        : 1.0;
+      const moveSpeed = 6.8 * speedMultiplier * botSpeedFactor * dtScale;
       let targetMoveX = p.movement.x * moveSpeed + (p.knockVx || 0) * dtScale;
       let targetMoveY = p.movement.y * moveSpeed + (p.knockVy || 0) * dtScale;
       if (p.knockVx) p.knockVx *= Math.pow(0.82, dtScale);
@@ -2847,6 +3029,7 @@ export class SurvivalSession {
         avatar: p.avatar,
         hat: p.hat || 'none',
         isBot: Boolean(p.isBot),
+        botDifficulty: p.botDifficulty || null,
         x: Math.round(p.x * 10) / 10,
         y: Math.round(p.y * 10) / 10,
         z: Math.round((p.z || 0) * 10) / 10,

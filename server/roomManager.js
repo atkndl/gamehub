@@ -3,7 +3,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { evaluateWordleGuess, isWordleCorrect, toTurkishLower } from './wordleLogic.js';
 import { SnakeSession, SNAKE_CLASSES } from './snakeLogic.js';
-import { SurvivalSession, DEFAULT_SURVIVAL_FEATURES, SURVIVAL_HATS } from './survivalLogic.js';
+import { SurvivalSession, DEFAULT_SURVIVAL_FEATURES, SURVIVAL_HATS, normalizeBotMix } from './survivalLogic.js';
 import { LiarsBarSession } from './liarsBarLogic.js';
 import { RacingSession, RACING_CARS } from './racingLogic.js';
 
@@ -179,6 +179,7 @@ export function createRoom(socketId, playerName, avatar) {
       mode: 'battle_royale', // 'battle_royale' (Alan Modu) | 'deathmatch' (Maç Modu)
       matchDuration: 180,    // 3 minutes
       botCount: 5,           // 0 | 5 | 10 AI bots
+      botMix: { easy: 2, medium: 2, hard: 1 },
       features: { ...DEFAULT_SURVIVAL_FEATURES }
     },
     survivalSession: null,
@@ -940,7 +941,11 @@ export function restartSnakeGame(socketId) {
 export function updateSurvivalConfig(socketId, config) {
   const room = getRoomBySocket(socketId);
   if (!room || room.hostId !== socketId) return null;
-  room.survivalConfig = { ...room.survivalConfig, ...config };
+  const merged = { ...room.survivalConfig, ...config };
+  const safeCount = Math.max(0, Math.min(10, Math.round(Number(merged.botCount ?? 5) || 0)));
+  merged.botCount = safeCount;
+  merged.botMix = normalizeBotMix(safeCount, merged.botMix);
+  room.survivalConfig = merged;
   return room;
 }
 

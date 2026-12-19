@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useGame } from '../../context/GameContext';
 import { useVoice } from '../../context/VoiceContext';
-import { SURVIVAL_HATS } from '../../../server/survivalLogic';
+import { SURVIVAL_HATS, normalizeBotMix } from '../../../server/survivalLogic';
 import WordleConfigModal from './WordleConfigModal';
 import SnakeClassModal, { SNAKE_CLASSES } from '../Snake/SnakeClassModal';
 import SurvivalConfigModal from '../Survival/SurvivalConfigModal';
@@ -49,8 +49,12 @@ export default function Lobby() {
   };
   const survivalConfig = room.survivalConfig || {
     mode: 'battle_royale',
-    matchDuration: 180
+    matchDuration: 180,
+    botCount: 5,
+    botMix: { easy: 2, medium: 2, hard: 1 }
   };
+  const survivalBotCount = survivalConfig.botCount ?? 5;
+  const survivalBotMix = normalizeBotMix(survivalBotCount, survivalConfig.botMix);
 
   const handleCopyCode = () => {
     navigator.clipboard.writeText(room.code);
@@ -526,10 +530,14 @@ export default function Lobby() {
                 </p>
 
                 {/* Settings Pill */}
-                <div className="p-2 rounded-xl bg-cyan-50/60 border border-cyan-100 text-[11px] text-slate-700 font-semibold mb-2.5 flex items-center justify-between">
-                  <span>{survivalConfig.mode === 'battle_royale' ? '🔥 Alan Modu' : '⚔️ Maç Modu'}</span>
+                <div className="p-2 rounded-xl bg-cyan-50/60 border border-cyan-100 text-[11px] text-slate-700 font-semibold mb-2.5 flex items-center justify-between gap-1">
+                  <span>{survivalConfig.mode === 'battle_royale' ? '🔥 Alan' : '⚔️ Maç'}</span>
                   <span className="text-cyan-300">•</span>
-                  <span>🤖 {survivalConfig.botCount ?? 5} Bot</span>
+                  <span className="truncate">
+                    {survivalBotCount > 0
+                      ? `🤖 ${survivalBotCount} (${survivalBotMix.easy}🟢 ${survivalBotMix.medium}🟡 ${survivalBotMix.hard}🔴)`
+                      : '🤖 Botsuz'}
+                  </span>
                   <span className="text-cyan-300">•</span>
                   <span className="text-cyan-700 font-bold">3D</span>
                 </div>
