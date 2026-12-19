@@ -507,6 +507,7 @@ export class SurvivalSession {
     const createEntrant = (p, idx, isBot = false) => {
       const spawn = this.getSpawnPosition(idx, totalEntrants);
       const botDiff = isBot ? (p.botDifficulty || 'medium') : null;
+      const dropIn = this.variant === 'survival3d';
       this.players[p.id] = {
         id: p.id,
         name: p.name || `Oyuncu ${idx + 1}`,
@@ -516,7 +517,11 @@ export class SurvivalSession {
         botDifficulty: botDiff,
         x: spawn.x,
         y: spawn.y,
-        z: 0,
+        z: dropIn ? 520 : 0,
+        isParachuting: dropIn,
+        parachuteStartTime: this.startTime,
+        parachuteDuration: 3200,
+        parachuteStartHeight: 520,
         radius: 20,
         angle: 0,
         hp: 100,
@@ -553,7 +558,7 @@ export class SurvivalSession {
         lastShootTime: 0,
         lastMeleePunchHand: 1,
         isPunching: false,
-        invulnerableUntil: this.startTime + 3000,
+        invulnerableUntil: this.startTime + (dropIn ? 4800 : 3000),
         respawnAt: null,
         movement: { x: 0, y: 0 },
         isShooting: false,
@@ -1285,7 +1290,7 @@ export class SurvivalSession {
     }
 
     if (data.action === 'reload') {
-      this.reloadPlayerWeapon(p);
+      if (!p.isParachuting) this.reloadPlayerWeapon(p);
     } else if (data.action === 'switch_slot') {
       if (['primary', 'secondary', 'melee', 'grenade', 'smoke', 'impulse'].includes(data.slot)) {
         if (data.slot === 'secondary' && !p.weapons.secondary) return;
@@ -1295,9 +1300,11 @@ export class SurvivalSession {
         p.activeSlot = data.slot;
       }
     } else if (data.action === 'throw_grenade') {
+      if (p.isParachuting) return;
       const kind = data.grenadeType || (p.activeSlot === 'smoke' ? 'smoke' : p.activeSlot === 'impulse' ? 'impulse' : 'frag');
       this.throwTacticalGrenade(p, kind, data.targetX, data.targetY);
     } else if (data.action === 'grenade_cook_explode') {
+      if (p.isParachuting) return;
       if ((p.grenades || 0) > 0) {
         p.grenades -= 1;
         this.explodeGrenadeAt(p.x, p.y, p.id, 130, 100, []);
@@ -1306,8 +1313,10 @@ export class SurvivalSession {
         }
       }
     } else if (data.action === 'use_heal') {
+      if (p.isParachuting) return;
       this.useHealingItem(p, data.healType);
     } else if (data.action === 'pickup') {
+      if (p.isParachuting) return;
       // Smart interact: dismount scooter -> open nearby airdrop -> pickup loot -> mount nearby scooter
       if (p.scooterId) {
         this.dismountScooter(p);
@@ -1879,7 +1888,7 @@ export class SurvivalSession {
 
     const allPlayers = Object.values(this.players);
     for (const bot of allPlayers) {
-      if (!bot.isBot || !bot.isAlive || !bot.botAi) continue;
+      if (!bot.isBot || !bot.isAlive || !bot.botAi || bot.isParachuting) continue;
       if (now < bot.botAi.nextThinkAt) continue;
 
       const ai = bot.botAi;
@@ -2119,7 +2128,16 @@ export class SurvivalSession {
           p.vestLevel = 0;
           p.isAlive = true;
           p.respawnAt = null;
-          p.invulnerableUntil = now + 2500;
+          if (this.variant === 'survival3d') {
+            p.z = 360;
+            p.isParachuting = true;
+            p.parachuteStartTime = now;
+            p.parachuteDuration = 2100;
+            p.parachuteStartHeight = 360;
+            p.invulnerableUntil = now + 3500;
+          } else {
+            p.invulnerableUntil = now + 2500;
+          }
           p.weapons = {
             primary: null,
             secondary: null,
@@ -2191,33 +2209,56 @@ export class SurvivalSession {
         }
       }
 
-      // Base agile speed (6.8 pixels per 40ms baseline tick, delta-time scaled)
-      const botSpeedFactor = p.isBot
-        ? (BOT_DIFFICULTY_PROFILES[p.botDifficulty || 'medium']?.speedFactor ?? 0.95)
-        : 1.0;
-      const moveSpeed = 6.8 * speedMultiplier * botSpeedFactor * dtScale;
-      let targetMoveX = p.movement.x * moveSpeed + (p.knockVx || 0) * dtScale;
-      let targetMoveY = p.movement.y * moveSpeed + (p.knockVy || 0) * dtScale;
-      if (p.knockVx) p.knockVx *= Math.pow(0.82, dtScale);
-      if (p.knockVy) p.knockVy *= Math.pow(0.82, dtScale);
-      if (Math.abs(p.knockVx) < 0.15) p.knockVx = 0;
-      if (Math.abs(p.knockVy) < 0.15) p.knockVy = 0;
-
-      // Airborne Jump Pad / Impulse arc physics (Feature 2 & 5)
-      if (p.airborne) {
-        const elapsed = now - p.airborne.startTime;
-        const frac = elapsed / Math.max(1, p.airborne.duration);
-        if (frac >= 1) {
+      // Soft Parachute Drop-In Physics (Match Start / Respawn)
+      let targetMoveX = 0;
+      let targetMoveY = 0;
+      if (p.isParachuting) {
+        const elapsed = now - (p.parachuteStartTime || this.startTime);
+        const dur = p.parachuteDuration || 3200;
+        const t = Math.min(1, Math.max(0, elapsed / dur));
+        // Gentle ease-out landing flare as boots approach the ground!
+        const ease = 1 - Math.pow(1 - t, 2.2);
+        const startH = p.parachuteStartHeight || 520;
+        p.z = Math.max(0, startH * (1 - ease));
+        // Allow gentle mid-air drift steering (~0.32x speed) so landing feels responsive yet right around spawn
+        const driftSpeed = 6.8 * 0.32 * dtScale;
+        targetMoveX = p.movement.x * driftSpeed;
+        targetMoveY = p.movement.y * driftSpeed;
+        if (t >= 1) {
+          p.isParachuting = false;
           p.z = 0;
-          p.airborne = null;
           this.resolveAllObstacleCollisions(p);
-        } else {
-          p.z = Math.sin(frac * Math.PI) * p.airborne.peakHeight;
-          targetMoveX += p.airborne.vx * dtScale;
-          targetMoveY += p.airborne.vy * dtScale;
+          events.push({ type: 'parachute_land', playerId: p.id, x: p.x, y: p.y });
         }
       } else {
-        p.z = 0;
+        // Base agile speed (6.8 pixels per 40ms baseline tick, delta-time scaled)
+        const botSpeedFactor = p.isBot
+          ? (BOT_DIFFICULTY_PROFILES[p.botDifficulty || 'medium']?.speedFactor ?? 0.95)
+          : 1.0;
+        const moveSpeed = 6.8 * speedMultiplier * botSpeedFactor * dtScale;
+        targetMoveX = p.movement.x * moveSpeed + (p.knockVx || 0) * dtScale;
+        targetMoveY = p.movement.y * moveSpeed + (p.knockVy || 0) * dtScale;
+        if (p.knockVx) p.knockVx *= Math.pow(0.82, dtScale);
+        if (p.knockVy) p.knockVy *= Math.pow(0.82, dtScale);
+        if (Math.abs(p.knockVx) < 0.15) p.knockVx = 0;
+        if (Math.abs(p.knockVy) < 0.15) p.knockVy = 0;
+
+        // Airborne Jump Pad / Impulse arc physics (Feature 2 & 5)
+        if (p.airborne) {
+          const elapsed = now - p.airborne.startTime;
+          const frac = elapsed / Math.max(1, p.airborne.duration);
+          if (frac >= 1) {
+            p.z = 0;
+            p.airborne = null;
+            this.resolveAllObstacleCollisions(p);
+          } else {
+            p.z = Math.sin(frac * Math.PI) * p.airborne.peakHeight;
+            targetMoveX += p.airborne.vx * dtScale;
+            targetMoveY += p.airborne.vy * dtScale;
+          }
+        } else {
+          p.z = 0;
+        }
       }
 
       const flyingHigh = p.z > 52;
@@ -2254,7 +2295,7 @@ export class SurvivalSession {
       }
 
       // Jump Pad Trigger (Feature 2)
-      if (this.features.jumpPads && !p.airborne && now >= (p.jumpPadCooldownUntil || 0)) {
+      if (this.features.jumpPads && !p.airborne && !p.isParachuting && now >= (p.jumpPadCooldownUntil || 0)) {
         for (const pad of this.jumpPads) {
           if (distance(p.x, p.y, pad.x, pad.y) <= pad.radius) {
             const hasDir = Math.abs(p.movement.x) > 0.05 || Math.abs(p.movement.y) > 0.05;
@@ -2317,8 +2358,8 @@ export class SurvivalSession {
         }
       }
 
-      // Weapon Firing (Disabled while riding scooter for balance!)
-      if (p.isShooting && !p.scooterId && active && !active.isReloading) {
+      // Weapon Firing (Disabled while riding scooter or parachuting!)
+      if (p.isShooting && !p.scooterId && !p.isParachuting && active && !active.isReloading) {
         if (active.isMelee) {
           // Punch
           if (now - p.lastShootTime >= active.fireDelay) {
@@ -3033,6 +3074,7 @@ export class SurvivalSession {
         x: Math.round(p.x * 10) / 10,
         y: Math.round(p.y * 10) / 10,
         z: Math.round((p.z || 0) * 10) / 10,
+        isParachuting: Boolean(p.isParachuting),
         radius: p.radius,
         angle: Math.round(p.angle * 1000) / 1000,
         hp: Math.round(p.hp * 10) / 10,

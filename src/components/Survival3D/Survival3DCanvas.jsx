@@ -1042,6 +1042,12 @@ function Survival3DCanvas({
           spawnBurst(evt.x, 24, evt.y, 0xfb7185, 5, 130, 240);
         } else if (evt.type === 'missile_incoming') {
           if (audioOn) survival3DSfx.playMissileWhistle();
+        } else if (evt.type === 'parachute_land') {
+          spawnShockwave(evt.x, evt.y, 46, 0xe2e8f0);
+          spawnBurst(evt.x, 6, evt.y, 0xfef3c7, 7, 95, 220, false);
+          if (audioOn && evt.playerId === myPlayerIdRef.current) {
+            survival3DSfx.playParachuteLand();
+          }
         } else if (evt.type === 'scooter_bell') {
           if (audioOn) survival3DSfx.playScooterBell();
         } else if (evt.type === 'scooter_mount') {
@@ -1161,6 +1167,7 @@ function Survival3DCanvas({
 
     const smoothCamTarget = { x: 2100, z: 2100 };
     const smoothCamOffset = { height: 530, back: 295 };
+    let smoothMyHeight = 0;
 
     const drawMinimap = (st, myP, px, py) => {
       const mCanvas = minimapRef.current;
@@ -1365,6 +1372,7 @@ function Survival3DCanvas({
             localPredicted.sessionId = curState.sessionId;
             smoothCamTarget.x = myPlayer.x;
             smoothCamTarget.z = myPlayer.y;
+            smoothMyHeight = myPlayer.z || 0;
           }
 
           let mx = 0;
@@ -1423,7 +1431,7 @@ function Survival3DCanvas({
             if (keys?.shift) speedMult *= 1.3;
           }
 
-          const step = 6.8 * speedMult * dtScale;
+          const step = 6.8 * (myPlayer.isParachuting ? 0.32 : speedMult) * dtScale;
           const pRadius = myPlayer.radius || 20;
           const flyingHigh = (myPlayer.z || 0) > 52;
 
@@ -1432,6 +1440,9 @@ function Survival3DCanvas({
             resolveLocalObstacles(localPredicted, pRadius, curState.obstacles, curState.circularObstacles);
             localPredicted.y = Math.max(pRadius + 8, Math.min(mapSize - pRadius - 8, localPredicted.y + my * step));
             resolveLocalObstacles(localPredicted, pRadius, curState.obstacles, curState.circularObstacles);
+          } else if (myPlayer.isParachuting && (mx !== 0 || my !== 0)) {
+            localPredicted.x = Math.max(pRadius + 8, Math.min(mapSize - pRadius - 8, localPredicted.x + mx * step));
+            localPredicted.y = Math.max(pRadius + 8, Math.min(mapSize - pRadius - 8, localPredicted.y + my * step));
           }
 
           const errX = myPlayer.x - localPredicted.x;
@@ -1454,6 +1465,7 @@ function Survival3DCanvas({
           const camBlend = 1 - Math.exp(-10 * dt);
           smoothCamTarget.x += (localPredicted.x - smoothCamTarget.x) * camBlend;
           smoothCamTarget.z += (localPredicted.y - smoothCamTarget.z) * camBlend;
+          smoothMyHeight += ((myPlayer.z || 0) - smoothMyHeight) * (1 - Math.exp(-10 * dt));
         } else {
           // ---- FREE-ROAM SPECTATOR CAMERA MODE ----
           if (!spectatorCam.initialized) {
@@ -1495,9 +1507,10 @@ function Survival3DCanvas({
           smoothCamTarget.z += (spectatorCam.z - smoothCamTarget.z) * camBlend;
           smoothCamOffset.height += (spectatorCam.height - smoothCamOffset.height) * (1 - Math.exp(-8 * dt));
           smoothCamOffset.back += (spectatorCam.height * 0.52 - smoothCamOffset.back) * (1 - Math.exp(-8 * dt));
+          smoothMyHeight *= Math.exp(-8 * dt);
         }
 
-        // Apply subtle cinematic explosion/RPG camera shake
+        // Apply subtle cinematic explosion/RPG camera shake + smooth parachute descent lift
         let shakeX = 0;
         let shakeZ = 0;
         if (camShake > 0.08) {
@@ -1507,8 +1520,14 @@ function Survival3DCanvas({
         } else {
           camShake = 0;
         }
-        camera.position.set(smoothCamTarget.x + shakeX, smoothCamOffset.height, smoothCamTarget.z + smoothCamOffset.back + shakeZ);
-        camera.lookAt(smoothCamTarget.x + shakeX * 0.4, 12, smoothCamTarget.z + shakeZ * 0.4);
+        const camLift = smoothMyHeight * 0.68;
+        const lookLift = smoothMyHeight * 0.78;
+        camera.position.set(
+          smoothCamTarget.x + shakeX,
+          smoothCamOffset.height + camLift,
+          smoothCamTarget.z + smoothCamOffset.back + camLift * 0.36 + shakeZ
+        );
+        camera.lookAt(smoothCamTarget.x + shakeX * 0.4, 12 + lookLift, smoothCamTarget.z + shakeZ * 0.4);
 
         // Living coastal atmosphere: sunlit drifting dust/pollen motes + soaring overhead seagulls!
         ambientMotes.position.set(
@@ -1922,7 +1941,7 @@ function Survival3DCanvas({
           if (!entry) {
             const rig = createPlayerRig(p, isSelf, assetLib);
             dynamicGroup.add(rig.root);
-            entry = { rig, x: p.x, z: p.y, yHeight: p.z || 0, angle: p.angle || 0 };
+            entry = { rig, x: p.x, z: p.y, yHeight: p.z || 0, angle: p.angle || 0, swayPhase: Math.random() * Math.PI * 2 };
             playerMap.set(p.id, entry);
           }
 
@@ -1963,7 +1982,7 @@ function Survival3DCanvas({
               }
             }
           }
-          const concealed = insideBush || insideCloud;
+          const concealed = !p.isParachuting && (insideBush || insideCloud);
           // Spectators can see everyone! Alive players can't see concealed enemies unless shooting
           if (concealed && !isSelf && myPlayer?.isAlive && !p.isShooting) {
             rig.root.visible = false;
@@ -1984,7 +2003,8 @@ function Survival3DCanvas({
 
           const speedPerSec = movedDist / Math.max(0.004, dt);
           const onScooter = Boolean(p.scooterId);
-          const targetRunBlend = onScooter ? 0 : Math.min(1, speedPerSec / 110);
+          const isParachuting = Boolean(p.isParachuting);
+          const targetRunBlend = (onScooter || isParachuting) ? 0 : Math.min(1, speedPerSec / 110);
           rig.runBlend += (targetRunBlend - rig.runBlend) * Math.min(1, 14 * dt);
 
           if (movedDist > 0.35) {
@@ -2016,27 +2036,58 @@ function Survival3DCanvas({
           rig.lowerBodyPivot.rotation.y = -rig.moveAngle;
           rig.upperBodyPivot.rotation.y = onScooter ? -rig.moveAngle : -entry.angle;
 
-          // Restored smooth, lively natural walking stride
-          const stride = Math.sin(rig.walkPhase) * 0.72 * rig.runBlend;
-          rig.leftLegHip.rotation.z = stride;
-          rig.rightLegHip.rotation.z = -stride;
-          rig.leftLegHip.position.y = 12 + Math.max(0, Math.cos(rig.walkPhase)) * 3.2 * rig.runBlend;
-          rig.rightLegHip.position.y = 12 + Math.max(0, -Math.cos(rig.walkPhase)) * 3.2 * rig.runBlend;
+          if (isParachuting) {
+            // Soft floating parachute glide with gentle pendulum sway & dangling legs!
+            rig.parachuteGroup.visible = true;
+            rig.landTargetRing.visible = true;
+            const sway = Math.sin(frameNow * 0.0042 + (entry.swayPhase || 0)) * 0.14;
+            rig.parachuteGroup.rotation.z = sway;
+            rig.parachuteGroup.rotation.x = Math.cos(frameNow * 0.0034 + (entry.swayPhase || 0)) * 0.07;
 
-          // Natural torso bounce, lean, emote hop & idle breathing
-          const idleBreath = Math.sin(frameNow * 0.0042) * (1 - rig.runBlend);
-          const runBounce = Math.abs(Math.sin(rig.walkPhase)) * 4.2 * rig.runBlend;
-          const emoteBounce = p.activeEmote ? Math.abs(Math.sin(frameNow * 0.015)) * 9 : 0;
-          rig.torsoPivot.position.y = 11 + runBounce + idleBreath * 0.8 + emoteBounce;
-          rig.torsoPivot.rotation.z = onScooter ? -0.14 : (-0.13 * rig.runBlend);
-          rig.torsoPivot.rotation.x = Math.cos(rig.walkPhase) * 0.08 * rig.runBlend;
-          rig.scarfTail.rotation.z = 0.28 + Math.sin(rig.walkPhase * 2) * 0.25 * (onScooter ? 1.2 : rig.runBlend) + Math.sin(frameNow * 0.005) * 0.08;
-          rig.headPivot.rotation.z = 0.08 * rig.runBlend;
+            rig.leftLegHip.rotation.z = 0.24 + sway * 0.45;
+            rig.rightLegHip.rotation.z = -0.22 - sway * 0.45;
+            rig.leftLegHip.position.y = 12;
+            rig.rightLegHip.position.y = 12;
 
-          // Keep contact shadow grounded below even during Jump Pad flights!
-          rig.contactShadow.position.y = 0.4 - (entry.yHeight + rideLift);
-          const shadowScale = Math.max(0.35, 1 - runBounce * 0.035 - entry.yHeight * 0.003);
-          rig.contactShadow.scale.set(shadowScale, shadowScale, 1);
+            rig.torsoPivot.position.y = 11;
+            rig.torsoPivot.rotation.z = sway * 0.48;
+            rig.torsoPivot.rotation.x = 0;
+            rig.scarfTail.rotation.z = 0.45 + Math.sin(frameNow * 0.012 + (entry.swayPhase || 0)) * 0.22;
+            rig.headPivot.rotation.z = 0;
+
+            rig.landTargetRing.position.y = 1.2 - (entry.yHeight + rideLift + bridgeDeckLift);
+            const ringScale = 0.65 + Math.min(1, entry.yHeight / 520) * 0.72;
+            rig.landTargetRing.scale.set(ringScale, ringScale, 1);
+
+            rig.contactShadow.position.y = 0.4 - (entry.yHeight + rideLift + bridgeDeckLift);
+            const shadowScale = Math.max(0.28, 1 - entry.yHeight * 0.0014);
+            rig.contactShadow.scale.set(shadowScale, shadowScale, 1);
+          } else {
+            rig.parachuteGroup.visible = false;
+            rig.landTargetRing.visible = false;
+
+            // Restored smooth, lively natural walking stride
+            const stride = Math.sin(rig.walkPhase) * 0.72 * rig.runBlend;
+            rig.leftLegHip.rotation.z = stride;
+            rig.rightLegHip.rotation.z = -stride;
+            rig.leftLegHip.position.y = 12 + Math.max(0, Math.cos(rig.walkPhase)) * 3.2 * rig.runBlend;
+            rig.rightLegHip.position.y = 12 + Math.max(0, -Math.cos(rig.walkPhase)) * 3.2 * rig.runBlend;
+
+            // Natural torso bounce, lean, emote hop & idle breathing
+            const idleBreath = Math.sin(frameNow * 0.0042) * (1 - rig.runBlend);
+            const runBounce = Math.abs(Math.sin(rig.walkPhase)) * 4.2 * rig.runBlend;
+            const emoteBounce = p.activeEmote ? Math.abs(Math.sin(frameNow * 0.015)) * 9 : 0;
+            rig.torsoPivot.position.y = 11 + runBounce + idleBreath * 0.8 + emoteBounce;
+            rig.torsoPivot.rotation.z = onScooter ? -0.14 : (-0.13 * rig.runBlend);
+            rig.torsoPivot.rotation.x = Math.cos(rig.walkPhase) * 0.08 * rig.runBlend;
+            rig.scarfTail.rotation.z = 0.28 + Math.sin(rig.walkPhase * 2) * 0.25 * (onScooter ? 1.2 : rig.runBlend) + Math.sin(frameNow * 0.005) * 0.08;
+            rig.headPivot.rotation.z = 0.08 * rig.runBlend;
+
+            // Keep contact shadow grounded below even during Jump Pad flights!
+            rig.contactShadow.position.y = 0.4 - (entry.yHeight + rideLift);
+            const shadowScale = Math.max(0.35, 1 - runBounce * 0.035 - entry.yHeight * 0.003);
+            rig.contactShadow.scale.set(shadowScale, shadowScale, 1);
+          }
 
           // Armor Vest, Helmet & Hats
           if ((p.vestLevel || 0) > 0) {
@@ -2053,9 +2104,9 @@ function Survival3DCanvas({
             rig.helmetMat.color.setHex(p.helmetLevel === 3 ? 0xfbbf24 : p.helmetLevel === 2 ? 0x38bdf8 : 0x64748b);
           }
 
-          // Active Weapon / Gadgets (hidden while riding scooter)
+          // Active Weapon / Gadgets (hidden while riding scooter or parachuting!)
           const activeW = p.weapons ? p.weapons[p.activeSlot] : null;
-          const activeKey = onScooter
+          const activeKey = (onScooter || isParachuting)
             ? null
             : p.activeSlot === 'grenade'
             ? 'grenade'
@@ -2089,7 +2140,13 @@ function Survival3DCanvas({
             rig.muzzleFlashTimer = 0;
           }
 
-          if (onScooter) {
+          if (isParachuting) {
+            // Arms reach gently upward/outward holding parachute harness cords!
+            rig.rightArm.shoulder.rotation.y = 0.35;
+            rig.leftArm.shoulder.rotation.y = -0.35;
+            rig.rightArm.shoulder.position.x = 2;
+            rig.leftArm.shoulder.position.x = 2;
+          } else if (onScooter) {
             // Both arms reach forward to grip scooter handlebar!
             rig.rightArm.shoulder.rotation.y = 0.15;
             rig.leftArm.shoulder.rotation.y = -0.15;

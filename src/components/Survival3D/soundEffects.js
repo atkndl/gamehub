@@ -169,6 +169,12 @@ class Survival3DSoundEngine {
   playRicochet() {
     this.playTone(1850, 620, 0.14, 'sine', 0.11);
   }
+
+  playParachuteLand() {
+    // Soft cushioned boot touchdown + canopy rustle
+    this.playNoise(0.18, 650, 0.15, 'lowpass');
+    this.playTone(135, 58, 0.14, 'sine', 0.13);
+  }
 }
 
 export const survival3DSfx = new Survival3DSoundEngine();

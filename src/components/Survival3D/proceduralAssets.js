@@ -1003,6 +1003,45 @@ export function createPlayerRig(player, isSelf, assetLib) {
   muzzleFlash.visible = false;
   weaponGroup.add(muzzleFlash);
 
+  // 3D Drop-In Parachute Canopy + 4 Suspension Cords (visible during match start / respawn descent!)
+  const parachuteGroup = new THREE.Group();
+  parachuteGroup.position.set(0, 18, 0);
+  parachuteGroup.visible = false;
+  const chuteWhiteMat = lambert({ color: 0xf8fafc, side: THREE.DoubleSide });
+  const chuteAccentMat = lambert({ color: isSelf ? 0x0ea5e9 : 0xef4444, side: THREE.DoubleSide });
+  const chuteRopeMat = new THREE.MeshBasicMaterial({ color: 0xcbd5e1 });
+
+  const chuteDome = new THREE.Mesh(
+    new THREE.SphereGeometry(42, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.50),
+    chuteWhiteMat
+  );
+  chuteDome.position.y = 66;
+  chuteDome.scale.set(1.06, 0.72, 1.06);
+  chuteDome.castShadow = true;
+  parachuteGroup.add(chuteDome);
+
+  // Two contrasting parachute stripes for unmistakable aerial readability
+  [0, Math.PI].forEach(phiStart => {
+    const stripe = new THREE.Mesh(
+      new THREE.SphereGeometry(42.6, 12, 8, phiStart, Math.PI * 0.48, 0, Math.PI * 0.50),
+      chuteAccentMat
+    );
+    stripe.position.y = 66;
+    stripe.scale.set(1.06, 0.72, 1.06);
+    parachuteGroup.add(stripe);
+  });
+
+  // 4 Suspension Lines connecting canopy rim down to backpack harness
+  const ropeGeo = new THREE.CylinderGeometry(0.65, 0.65, 68, 4);
+  [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([sx, sz]) => {
+    const rope = new THREE.Mesh(ropeGeo, chuteRopeMat);
+    rope.position.set(sx * 14, 34, sz * 14);
+    rope.rotation.z = -sx * 0.34;
+    rope.rotation.x = sz * 0.34;
+    parachuteGroup.add(rope);
+  });
+  torsoPivot.add(parachuteGroup);
+
   // Ground team indicator ring
   const baseRing = new THREE.Mesh(
     new THREE.RingGeometry(19, 23, 28),
@@ -1011,6 +1050,16 @@ export function createPlayerRig(player, isSelf, assetLib) {
   baseRing.rotation.x = -Math.PI / 2;
   baseRing.position.y = 0.7;
   root.add(baseRing);
+
+  // Soft Ground Landing Ring underneath player while parachuting!
+  const landTargetRing = new THREE.Mesh(
+    new THREE.RingGeometry(24, 32, 28),
+    new THREE.MeshBasicMaterial({ color: isSelf ? 0x38bdf8 : 0xfca5a5, side: THREE.DoubleSide, transparent: true, opacity: 0.78, depthWrite: false })
+  );
+  landTargetRing.rotation.x = -Math.PI / 2;
+  landTargetRing.position.y = 1.2;
+  landTargetRing.visible = false;
+  root.add(landTargetRing);
 
   // Translucent Golden Shield Bubble Sphere (inspired by the reference video!)
   const shieldBubble = new THREE.Mesh(
@@ -1105,6 +1154,8 @@ export function createPlayerRig(player, isSelf, assetLib) {
     muzzleFlash,
     muzzleFlashTimer: 0,
     recoilOffset: 0,
+    parachuteGroup,
+    landTargetRing,
     shieldBubble,
     reloadRing,
     waterRing,

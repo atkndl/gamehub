@@ -390,6 +390,17 @@ export default function Survival3DGame() {
         </div>
       )}
 
+      {/* PARACHUTE DROP-IN BANNER (Soft Match Start Descent!) */}
+      {myPlayer?.isParachuting && !victoryPhase && !survivalGameOverData && (
+        <div className="fixed top-20 left-1/2 -translate-x-1/2 z-30 pointer-events-none">
+          <div className="px-4 py-2 rounded-2xl bg-sky-600/95 text-white border border-sky-300/80 shadow-xl flex items-center gap-2 font-heading font-black text-xs sm:text-sm tracking-wide">
+            <span className="text-base">🪂</span>
+            <span>Paraşütle İniş Yapılıyor...</span>
+            <span className="text-[11px] font-bold text-sky-100 hidden sm:inline">• WASD ile hafif yön ver</span>
+          </div>
+        </div>
+      )}
+
       {/* AIRDROP / BOMBARDMENT LIVE EVENT BANNER */}
       {eventBanner && !victoryPhase && (
         <div className="fixed top-20 left-1/2 -translate-x-1/2 z-30 pointer-events-none">
