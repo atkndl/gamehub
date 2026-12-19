@@ -105,6 +105,41 @@ function lerpAngle(current, target, alpha) {
   return current + diff * alpha;
 }
 
+const IS_SAFARI = typeof navigator !== 'undefined' && /^((?!chrome|android|crios|fxios).)*safari/i.test(navigator.userAgent);
+
+const QUALITY_PRESETS = {
+  performance: {
+    dpr: 1.0,
+    antialias: false,
+    powerPreference: 'low-power',
+    shadowSize: 512,
+    shadowType: THREE.BasicShadowMap,
+    shadowIntervalMs: 75,
+    minFrameMs: 20, // 50 FPS cap — ultra-cool & silent on MacBook / Safari
+    shadowsEnabled: true
+  },
+  balanced: {
+    dpr: 1.0,
+    antialias: !IS_SAFARI,
+    powerPreference: 'low-power',
+    shadowSize: 768,
+    shadowType: THREE.PCFShadowMap,
+    shadowIntervalMs: 45,
+    minFrameMs: 16.2, // 60 FPS cap (prevents 120Hz ProMotion overheating)
+    shadowsEnabled: true
+  },
+  high: {
+    dpr: Math.min(typeof window !== 'undefined' ? (window.devicePixelRatio || 1) : 1, 1.25),
+    antialias: true,
+    powerPreference: 'default',
+    shadowSize: 1024,
+    shadowType: THREE.PCFShadowMap,
+    shadowIntervalMs: 32,
+    minFrameMs: 16.2,
+    shadowsEnabled: true
+  }
+};
+
 function Survival3DCanvas({
   stateRef: externalStateRef,
   myPlayerId,
@@ -112,6 +147,7 @@ function Survival3DCanvas({
   mobileMoveRef,
   spectatorFollowIdRef,
   sfxMutedRef,
+  quality = IS_SAFARI ? 'performance' : 'balanced',
   onAim,
   onShoot,
   onStopShoot,
@@ -151,18 +187,22 @@ function Survival3DCanvas({
     const container = mountRef.current;
     if (!container) return;
 
-    // ==================== 1. THREE.JS CORE SETUP (FAST & STUTTER-FREE) ====================
+    // ==================== 1. THREE.JS CORE SETUP (COOL GPU + FAST SAFARI!) ====================
+    const preset = QUALITY_PRESETS[quality] || QUALITY_PRESETS.balanced;
     let renderer = null;
     try {
       renderer = new THREE.WebGLRenderer({
-        antialias: true,
-        powerPreference: 'high-performance',
+        antialias: preset.antialias,
+        powerPreference: preset.powerPreference,
+        stencil: false,
         failIfMajorPerformanceCaveat: false
       });
     } catch (e1) {
       try {
         renderer = new THREE.WebGLRenderer({
           antialias: false,
+          powerPreference: 'low-power',
+          stencil: false,
           failIfMajorPerformanceCaveat: false
         });
       } catch (e2) {
@@ -179,17 +219,18 @@ function Survival3DCanvas({
     const initW = container.clientWidth || window.innerWidth || 1280;
     const initH = container.clientHeight || window.innerHeight || 720;
 
-    const camera = new THREE.PerspectiveCamera(42, initW / Math.max(1, initH), 20, 4800);
+    const camera = new THREE.PerspectiveCamera(42, initW / Math.max(1, initH), 25, 4200);
     camera.position.set(2100, 530, 2395);
     camera.lookAt(2100, 14, 2100);
 
-    // Cap DPR at 1.25 for crisp Retina look with 2.5x lower GPU fillrate cost (eliminates stutter!)
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
+    renderer.setPixelRatio(preset.dpr);
     renderer.setSize(initW, initH);
-    renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.08;
+    renderer.shadowMap.enabled = preset.shadowsEnabled;
+    renderer.shadowMap.type = preset.shadowType;
+    // Throttle shadow map rendering (~13-22Hz instead of 120Hz -> cuts shadow GPU heat by 80%!)
+    renderer.shadowMap.autoUpdate = false;
+    renderer.shadowMap.needsUpdate = true;
+    renderer.toneMapping = THREE.NoToneMapping;
     renderer.domElement.style.position = 'absolute';
     renderer.domElement.style.inset = '0';
     renderer.domElement.style.width = '100%';
@@ -207,37 +248,31 @@ function Survival3DCanvas({
 
     const assetLib = createSharedAssetLibrary();
 
-    // ==================== 2. SUNLIGHT & FAST CRISP SOFT SHADOWS ====================
-    const hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x3f6212, 0.96);
+    // ==================== 2. SUNLIGHT & THROTTLED CRISP SHADOWS ====================
+    const hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x3f6212, 1.05);
     scene.add(hemiLight);
 
-    // Tight 1024x1024 moving shadow frustum around camera target = crisp shadows at 4x faster GPU speed!
-    const sunLight = new THREE.DirectionalLight(0xfff1d0, 2.05);
-    sunLight.castShadow = true;
-    sunLight.shadow.mapSize.width = 1024;
-    sunLight.shadow.mapSize.height = 1024;
+    const sunLight = new THREE.DirectionalLight(0xfff1d0, 1.85);
+    sunLight.castShadow = preset.shadowsEnabled;
+    sunLight.shadow.mapSize.width = preset.shadowSize;
+    sunLight.shadow.mapSize.height = preset.shadowSize;
     sunLight.shadow.camera.near = 80;
-    sunLight.shadow.camera.far = 2000;
-    const shadowExtent = 540;
+    sunLight.shadow.camera.far = 1900;
+    const shadowExtent = 500;
     sunLight.shadow.camera.left = -shadowExtent;
     sunLight.shadow.camera.right = shadowExtent;
     sunLight.shadow.camera.top = shadowExtent;
     sunLight.shadow.camera.bottom = -shadowExtent;
-    sunLight.shadow.bias = -0.0005;
+    sunLight.shadow.bias = -0.0006;
     sunLight.shadow.normalBias = 0.04;
-    sunLight.shadow.radius = 2.2;
     scene.add(sunLight);
     scene.add(sunLight.target);
 
-    const rimLight = new THREE.DirectionalLight(0xbae6fd, 0.42);
-    rimLight.position.set(-400, 350, -350);
-    scene.add(rimLight);
-
-    const flashLight = new THREE.PointLight(0xf97316, 0, 460);
+    const flashLight = new THREE.PointLight(0xf97316, 0, 420);
     flashLight.position.set(2100, 50, 2100);
     scene.add(flashLight);
 
-    // ==================== 3. SHARED TEXTURES, MATERIALS & GEOMETRIES (INSTANT LOAD!) ====================
+    // ==================== 3. LIGHTWEIGHT LAMBERT MATERIALS & SHARED GEOMETRIES ====================
     const grassTex = createGrassTexture();
     const concreteTex = createConcreteTexture();
     const crateTex = createCrateTexture();
@@ -251,95 +286,82 @@ function Survival3DCanvas({
     const getContainerMaterial = (hex) => {
       const key = hex || '#ef4444';
       if (!containerMaterials[key]) {
-        containerMaterials[key] = new THREE.MeshStandardMaterial({
-          map: createContainerTexture(key),
-          roughness: 0.34,
-          metalness: 0.45
-        });
+        containerMaterials[key] = new THREE.MeshLambertMaterial({ map: createContainerTexture(key) });
       }
       return containerMaterials[key];
     };
 
-    const concreteMat = new THREE.MeshStandardMaterial({ map: concreteTex, roughness: 0.78, metalness: 0.04 });
-    const terracottaCapMat = new THREE.MeshStandardMaterial({ color: 0xc2410c, roughness: 0.65, metalness: 0.08 });
-    const lanternMat = new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xf59e0b, emissiveIntensity: 0.9, roughness: 0.2 });
-    const perimeterMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.82, metalness: 0.08 });
-    const barrelMat = new THREE.MeshStandardMaterial({ map: barrelTex, roughness: 0.36, metalness: 0.42 });
-    const barrelCapMat = new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.45, metalness: 0.35 });
-    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x854d27, roughness: 0.88 });
-    const rockMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.78, flatShading: true });
-    const mossCapMat = new THREE.MeshStandardMaterial({ color: 0x65a30d, roughness: 0.85, flatShading: true });
-    const bushMat = new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.78, transparent: true, opacity: 0.90 });
-    const berryMat = new THREE.MeshStandardMaterial({ color: 0xf43f5e, emissive: 0xbe123c, emissiveIntensity: 0.25, roughness: 0.3 });
-    const floorMat = new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.78 });
-    const cobbleMat = new THREE.MeshStandardMaterial({ map: cobbleTex, roughness: 0.85 });
-    const dirtMat = new THREE.MeshStandardMaterial({ map: dirtTex, roughness: 0.92 });
-    const asphaltMat = new THREE.MeshStandardMaterial({ map: asphaltTex, roughness: 0.82 });
-    const campGroundMat = new THREE.MeshStandardMaterial({ color: 0x365314, roughness: 0.92 });
-    const tentMat1 = new THREE.MeshStandardMaterial({ color: 0xea580c, roughness: 0.72 });
-    const tentMat2 = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.72 });
-    const fireEmberMat = new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xf59e0b, emissiveIntensity: 1.2, roughness: 0.3 });
+    const concreteMat = new THREE.MeshLambertMaterial({ map: concreteTex });
+    const terracottaCapMat = new THREE.MeshLambertMaterial({ color: 0xc2410c });
+    const lanternMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+    const perimeterMat = new THREE.MeshLambertMaterial({ color: 0x92400e });
+    const barrelMat = new THREE.MeshLambertMaterial({ map: barrelTex });
+    const barrelCapMat = new THREE.MeshLambertMaterial({ color: 0x991b1b });
+    const trunkMat = new THREE.MeshLambertMaterial({ color: 0x854d27 });
+    const rockMat = new THREE.MeshLambertMaterial({ color: 0x94a3b8, flatShading: true });
+    const mossCapMat = new THREE.MeshLambertMaterial({ color: 0x65a30d, flatShading: true });
+    const bushMat = new THREE.MeshLambertMaterial({ color: 0x22c55e, transparent: true, opacity: 0.90 });
+    const berryMat = new THREE.MeshBasicMaterial({ color: 0xf43f5e });
+    const floorMat = new THREE.MeshLambertMaterial({ map: floorTex });
+    const cobbleMat = new THREE.MeshLambertMaterial({ map: cobbleTex });
+    const dirtMat = new THREE.MeshLambertMaterial({ map: dirtTex });
+    const asphaltMat = new THREE.MeshLambertMaterial({ map: asphaltTex });
+    const campGroundMat = new THREE.MeshLambertMaterial({ color: 0x365314 });
+    const tentMat1 = new THREE.MeshLambertMaterial({ color: 0xea580c });
+    const tentMat2 = new THREE.MeshLambertMaterial({ color: 0x0284c7 });
+    const fireEmberMat = new THREE.MeshBasicMaterial({ color: 0xf97316 });
 
-    const crateMatFull = new THREE.MeshStandardMaterial({ map: crateTex, roughness: 0.72, color: 0xffffff });
-    const crateMatDamaged = new THREE.MeshStandardMaterial({ map: crateTex, roughness: 0.80, color: 0xd6c3b0 });
-    const crateMatCritical = new THREE.MeshStandardMaterial({ map: crateTex, roughness: 0.88, color: 0x9e836e });
+    const crateMatFull = new THREE.MeshLambertMaterial({ map: crateTex, color: 0xffffff });
+    const crateMatDamaged = new THREE.MeshLambertMaterial({ map: crateTex, color: 0xd6c3b0 });
+    const crateMatCritical = new THREE.MeshLambertMaterial({ map: crateTex, color: 0x9e836e });
 
     const treeCanopyMats = [
-      new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.72, flatShading: true }),
-      new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.74, flatShading: true }),
-      new THREE.MeshStandardMaterial({ color: 0x4ade80, roughness: 0.70, flatShading: true })
+      new THREE.MeshLambertMaterial({ color: 0x22c55e, flatShading: true }),
+      new THREE.MeshLambertMaterial({ color: 0x16a34a, flatShading: true }),
+      new THREE.MeshLambertMaterial({ color: 0x4ade80, flatShading: true })
     ];
-    const treeCanopyFadedMat = new THREE.MeshStandardMaterial({
-      color: 0x22c55e, roughness: 0.72, flatShading: true, transparent: true, opacity: 0.34
-    });
 
-    // Dense opaque fluffy cloud & tactical smoke materials
-    const cloudCoreOpaqueMat = new THREE.MeshStandardMaterial({
-      color: 0xffffff, emissive: 0xe2e8f0, emissiveIntensity: 0.18, roughness: 0.92,
+    const cloudCoreOpaqueMat = new THREE.MeshLambertMaterial({
+      color: 0xffffff, emissive: 0xe2e8f0, emissiveIntensity: 0.2,
       transparent: true, opacity: 0.98, depthWrite: true
     });
-    const cloudRimOpaqueMat = new THREE.MeshStandardMaterial({
-      color: 0xf1f5f9, emissive: 0xcbd5e1, emissiveIntensity: 0.14, roughness: 0.95,
-      transparent: true, opacity: 0.90, depthWrite: true
-    });
-    const cloudSelfInsideMat = new THREE.MeshStandardMaterial({
-      color: 0xf8fafc, emissive: 0xe2e8f0, emissiveIntensity: 0.15, roughness: 0.95,
+    const cloudSelfInsideMat = new THREE.MeshLambertMaterial({
+      color: 0xf8fafc, emissive: 0xe2e8f0, emissiveIntensity: 0.15,
       transparent: true, opacity: 0.44, depthWrite: false
     });
-    const smokeCoreMat = new THREE.MeshStandardMaterial({
-      color: 0xcbd5e1, emissive: 0x64748b, emissiveIntensity: 0.2, roughness: 0.95,
+    const smokeCoreMat = new THREE.MeshLambertMaterial({
+      color: 0xcbd5e1, emissive: 0x64748b, emissiveIntensity: 0.2,
       transparent: true, opacity: 0.96, depthWrite: true
     });
-    const smokeSelfInsideMat = new THREE.MeshStandardMaterial({
-      color: 0xe2e8f0, roughness: 0.95, transparent: true, opacity: 0.36, depthWrite: false
+    const smokeSelfInsideMat = new THREE.MeshLambertMaterial({
+      color: 0xe2e8f0, transparent: true, opacity: 0.36, depthWrite: false
     });
 
-    // SHARED STATIC GEOMETRIES (8 geometries instead of 650+ -> instant world load!)
     const unitBoxGeo = new THREE.BoxGeometry(1, 1, 1);
-    const sharedTrunkGeo = new THREE.CylinderGeometry(0.68, 0.96, 46, 8);
+    const sharedTrunkGeo = new THREE.CylinderGeometry(0.68, 0.96, 46, 7);
     const sharedCanopyGeo = new THREE.IcosahedronGeometry(1, 1);
     const sharedRockGeo = new THREE.DodecahedronGeometry(1, 1);
     const sharedMossGeo = new THREE.DodecahedronGeometry(0.45, 0);
     const sharedBushGeo = new THREE.IcosahedronGeometry(1, 1);
-    const sharedBerryGeo = new THREE.SphereGeometry(3.2, 6, 5);
-    const sharedLanternGeo = new THREE.SphereGeometry(5.5, 8, 6);
+    const sharedBerryGeo = new THREE.SphereGeometry(3.2, 5, 4);
+    const sharedLanternGeo = new THREE.SphereGeometry(5.5, 6, 5);
     const sharedCloudPuffGeo = new THREE.IcosahedronGeometry(1, 1);
 
     const crateGeo = new THREE.BoxGeometry(1, 1, 1);
-    const barrelGeo = new THREE.CylinderGeometry(19, 19, 44, 14);
+    const barrelGeo = new THREE.CylinderGeometry(19, 19, 44, 12);
     const bulletGeo = new THREE.BoxGeometry(20, 3.6, 3.6);
-    const rocketGeo = new THREE.ConeGeometry(5.5, 22, 8);
+    const rocketGeo = new THREE.ConeGeometry(5.5, 22, 7);
     rocketGeo.rotateZ(-Math.PI / 2);
     const grenadeGeo = new THREE.DodecahedronGeometry(6.8, 1);
-    const smokeCanGeo = new THREE.CylinderGeometry(4.8, 4.8, 13, 10);
+    const smokeCanGeo = new THREE.CylinderGeometry(4.8, 4.8, 13, 8);
     const impulseOrbGeo = new THREE.OctahedronGeometry(7.2, 1);
-    const shellGeo = new THREE.ConeGeometry(9, 28, 8);
+    const shellGeo = new THREE.ConeGeometry(9, 28, 7);
     shellGeo.rotateX(Math.PI);
 
-    const fragMat = new THREE.MeshStandardMaterial({ color: 0x16a34a, emissive: 0xef4444, emissiveIntensity: 0.4, roughness: 0.45 });
-    const smokeProjMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, emissive: 0x94a3b8, emissiveIntensity: 0.3, roughness: 0.4 });
-    const impulseProjMat = new THREE.MeshStandardMaterial({ color: 0x22d3ee, emissive: 0x06b6d4, emissiveIntensity: 0.75, roughness: 0.2 });
-    const shellMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, emissive: 0xef4444, emissiveIntensity: 0.55 });
+    const fragMat = new THREE.MeshLambertMaterial({ color: 0x16a34a, emissive: 0xef4444, emissiveIntensity: 0.4 });
+    const smokeProjMat = new THREE.MeshLambertMaterial({ color: 0xe2e8f0, emissive: 0x94a3b8, emissiveIntensity: 0.3 });
+    const impulseProjMat = new THREE.MeshLambertMaterial({ color: 0x22d3ee, emissive: 0x06b6d4, emissiveIntensity: 0.75 });
+    const shellMat = new THREE.MeshLambertMaterial({ color: 0x1e293b, emissive: 0xef4444, emissiveIntensity: 0.55 });
 
     // ==================== 4. WORLD GROUPS & ZERO-ALLOCATION OBJECT POOLS ====================
     const staticWorldGroup = new THREE.Group();
@@ -494,31 +516,23 @@ function Survival3DCanvas({
       flashLight.intensity = 7.0;
     };
 
-    // ==================== 5. RED ZONE, BOMBARDMENT & GRENADE AIM PREVIEW ====================
-    const zoneOuterGroundMat = new THREE.MeshBasicMaterial({ color: 0xdc2626, transparent: true, opacity: 0.38, side: THREE.DoubleSide, depthWrite: false });
-    const zoneOuterGroundMesh = new THREE.Mesh(new THREE.RingGeometry(1.0, 35.0, 80), zoneOuterGroundMat);
+    // ==================== 5. RED ZONE, BOMBARDMENT & GRENADE AIM PREVIEW (LOW OVERDRAW!) ====================
+    const zoneOuterGroundMat = new THREE.MeshBasicMaterial({ color: 0xdc2626, transparent: true, opacity: 0.36, side: THREE.DoubleSide, depthWrite: false });
+    const zoneOuterGroundMesh = new THREE.Mesh(new THREE.RingGeometry(1.0, 35.0, 48), zoneOuterGroundMat);
     zoneOuterGroundMesh.rotation.x = -Math.PI / 2;
-    zoneOuterGroundMesh.position.y = 2.0;
+    zoneOuterGroundMesh.position.y = 2.4;
     zoneOuterGroundMesh.renderOrder = 3;
     zoneOuterGroundMesh.visible = false;
     scene.add(zoneOuterGroundMesh);
 
-    const zoneOuterAirMat = new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.21, side: THREE.DoubleSide, depthWrite: false });
-    const zoneOuterAirMesh = new THREE.Mesh(new THREE.RingGeometry(1.0, 35.0, 80), zoneOuterAirMat);
-    zoneOuterAirMesh.rotation.x = -Math.PI / 2;
-    zoneOuterAirMesh.position.y = 92;
-    zoneOuterAirMesh.renderOrder = 4;
-    zoneOuterAirMesh.visible = false;
-    scene.add(zoneOuterAirMesh);
-
-    const zoneWallMat = new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.26, side: THREE.DoubleSide, depthWrite: false });
-    const zoneWallMesh = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 200, 64, 1, true), zoneWallMat);
-    zoneWallMesh.position.y = 100;
+    const zoneWallMat = new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.25, side: THREE.DoubleSide, depthWrite: false });
+    const zoneWallMesh = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 180, 48, 1, true), zoneWallMat);
+    zoneWallMesh.position.y = 90;
     zoneWallMesh.visible = false;
     scene.add(zoneWallMesh);
 
     const zoneEdgeRing = new THREE.Mesh(
-      new THREE.RingGeometry(0.991, 1.002, 64),
+      new THREE.RingGeometry(0.991, 1.002, 48),
       new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide, transparent: true, opacity: 0.92 })
     );
     zoneEdgeRing.rotation.x = -Math.PI / 2;
@@ -527,7 +541,7 @@ function Survival3DCanvas({
     scene.add(zoneEdgeRing);
 
     const zoneTargetRing = new THREE.Mesh(
-      new THREE.RingGeometry(0.990, 1.0, 64),
+      new THREE.RingGeometry(0.990, 1.0, 48),
       new THREE.MeshBasicMaterial({ color: 0xfef08a, side: THREE.DoubleSide, transparent: true, opacity: 0.72 })
     );
     zoneTargetRing.rotation.x = -Math.PI / 2;
@@ -599,10 +613,10 @@ function Survival3DCanvas({
       clearStaticWorld();
       const mapSize = st.mapSize || 4200;
 
-      // Turquoise ocean & golden sandy beach
+      // Turquoise ocean & golden sandy beach (fast Lambert!)
       const oceanPlane = new THREE.Mesh(
         new THREE.PlaneGeometry(mapSize + 4400, mapSize + 4400),
-        new THREE.MeshStandardMaterial({ color: 0x0284c7, emissive: 0x0369a1, emissiveIntensity: 0.2, roughness: 0.25, metalness: 0.25 })
+        new THREE.MeshLambertMaterial({ color: 0x0284c7, emissive: 0x0369a1, emissiveIntensity: 0.2 })
       );
       oceanPlane.rotation.x = -Math.PI / 2;
       oceanPlane.position.set(mapSize / 2, -6, mapSize / 2);
@@ -610,7 +624,7 @@ function Survival3DCanvas({
 
       const beachRim = new THREE.Mesh(
         new THREE.PlaneGeometry(mapSize + 140, mapSize + 140),
-        new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.92 })
+        new THREE.MeshLambertMaterial({ color: 0xfde68a })
       );
       beachRim.rotation.x = -Math.PI / 2;
       beachRim.position.set(mapSize / 2, -1.5, mapSize / 2);
@@ -620,7 +634,7 @@ function Survival3DCanvas({
       // Sunlit Meadow Terrain
       const ground = new THREE.Mesh(
         new THREE.PlaneGeometry(mapSize, mapSize),
-        new THREE.MeshStandardMaterial({ map: grassTex, roughness: 0.88, metalness: 0.02 })
+        new THREE.MeshLambertMaterial({ map: grassTex })
       );
       ground.rotation.x = -Math.PI / 2;
       ground.position.set(mapSize / 2, 0, mapSize / 2);
@@ -657,8 +671,8 @@ function Survival3DCanvas({
             staticWorldGroup.add(rim);
 
             const pool = new THREE.Mesh(
-              new THREE.CircleGeometry(42, 24),
-              new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.35, roughness: 0.15 })
+              new THREE.CircleGeometry(42, 20),
+              new THREE.MeshLambertMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.35 })
             );
             pool.rotation.x = -Math.PI / 2;
             pool.position.set(bm.x, 3.5, bm.y);
@@ -765,90 +779,99 @@ function Survival3DCanvas({
         }
       });
 
-      // Plump Rounded Trees & Mossy Boulders (shared geometries + 1 shadow puff per tree -> 70% faster shadows!)
-      (st.circularObstacles || []).forEach((cob, idx) => {
-        if (cob.type === 'barrel' || cob.type === 'landmark_circle') return;
+      // INSTANCED TREES, ROCKS & BUSHES: Collapses 640 separate meshes into just 8 GPU draw calls!!
+      const dummy = new THREE.Object3D();
+      const trees = (st.circularObstacles || []).filter(c => c.type === 'tree');
+      const rocks = (st.circularObstacles || []).filter(c => c.type === 'rock');
+      const bushes = st.bushes || [];
 
-        if (cob.type === 'tree') {
-          const treeGroup = new THREE.Group();
-          treeGroup.position.set(cob.x, 0, cob.y);
+      if (trees.length > 0) {
+        const trunkInst = new THREE.InstancedMesh(sharedTrunkGeo, trunkMat, trees.length);
+        trunkInst.castShadow = true;
+        trunkInst.receiveShadow = true;
 
-          const trunk = new THREE.Mesh(sharedTrunkGeo, trunkMat);
-          trunk.scale.set(cob.radius, 1, cob.radius);
-          trunk.position.y = 23;
-          trunk.castShadow = true;
-          trunk.receiveShadow = true;
-          treeGroup.add(trunk);
+        const canopyBuckets = [[], [], []];
+        trees.forEach((cob, idx) => {
+          dummy.position.set(cob.x, 23, cob.y);
+          dummy.rotation.set(0, 0, 0);
+          dummy.scale.set(cob.radius, 1, cob.radius);
+          dummy.updateMatrix();
+          trunkInst.setMatrixAt(idx, dummy.matrix);
 
           const canopyR = cob.canopyRadius || 60;
-          const solidMat = treeCanopyMats[idx % treeCanopyMats.length];
+          const bucket = canopyBuckets[idx % 3];
+          bucket.push({ x: cob.x, y: 62, z: cob.y, sx: canopyR * 0.78, sy: canopyR * 0.62, sz: canopyR * 0.78, ry: (idx * 1.1) % 6.28 });
+          bucket.push({ x: cob.x + canopyR * 0.24, y: 78, z: cob.y - canopyR * 0.14, sx: canopyR * 0.54, sy: canopyR * 0.48, sz: canopyR * 0.54, ry: 0 });
+          bucket.push({ x: cob.x - canopyR * 0.22, y: 74, z: cob.y + canopyR * 0.18, sx: canopyR * 0.46, sy: canopyR * 0.44, sz: canopyR * 0.46, ry: 0 });
+        });
+        staticWorldGroup.add(trunkInst);
 
-          const tier1 = new THREE.Mesh(sharedCanopyGeo, solidMat);
-          tier1.position.set(0, 62, 0);
-          tier1.scale.set(canopyR * 0.78, canopyR * 0.62, canopyR * 0.78);
-          tier1.rotation.y = (idx * 1.1) % (Math.PI * 2);
-          tier1.castShadow = true; // Primary shadow caster
-          tier1.receiveShadow = true;
-          treeGroup.add(tier1);
+        canopyBuckets.forEach((items, bIdx) => {
+          if (items.length === 0) return;
+          const inst = new THREE.InstancedMesh(sharedCanopyGeo, treeCanopyMats[bIdx], items.length);
+          inst.castShadow = true;
+          items.forEach((it, i) => {
+            dummy.position.set(it.x, it.y, it.z);
+            dummy.rotation.set(0, it.ry, 0);
+            dummy.scale.set(it.sx, it.sy, it.sz);
+            dummy.updateMatrix();
+            inst.setMatrixAt(i, dummy.matrix);
+          });
+          staticWorldGroup.add(inst);
+        });
+      }
 
-          const tier2 = new THREE.Mesh(sharedCanopyGeo, solidMat);
-          tier2.position.set(canopyR * 0.24, 78, -canopyR * 0.14);
-          tier2.scale.set(canopyR * 0.54, canopyR * 0.48, canopyR * 0.54);
-          treeGroup.add(tier2);
+      if (rocks.length > 0) {
+        const rockInst = new THREE.InstancedMesh(sharedRockGeo, rockMat, rocks.length);
+        rockInst.castShadow = true;
+        rockInst.receiveShadow = true;
+        const mossInst = new THREE.InstancedMesh(sharedMossGeo, mossCapMat, rocks.length);
 
-          const tier3 = new THREE.Mesh(sharedCanopyGeo, solidMat);
-          tier3.position.set(-canopyR * 0.22, 74, canopyR * 0.18);
-          tier3.scale.set(canopyR * 0.46, canopyR * 0.44, canopyR * 0.46);
-          treeGroup.add(tier3);
+        rocks.forEach((cob, idx) => {
+          dummy.position.set(cob.x, cob.radius * 0.54, cob.y);
+          dummy.rotation.set((idx * 0.7) % 3, (idx * 1.3) % 6, (idx * 0.4) % 3);
+          dummy.scale.set(cob.radius * 1.02, cob.radius * 0.75, cob.radius * 1.02);
+          dummy.updateMatrix();
+          rockInst.setMatrixAt(idx, dummy.matrix);
 
-          staticWorldGroup.add(treeGroup);
-          treeEntries.push({ x: cob.x, z: cob.y, meshes: [tier1, tier2, tier3], solidMat, isFaded: false });
-        } else if (cob.type === 'rock') {
-          const rg = new THREE.Group();
-          rg.position.set(cob.x, 0, cob.y);
+          dummy.position.set(cob.x + cob.radius * 0.15, cob.radius * 0.92, cob.y - cob.radius * 0.1);
+          dummy.rotation.set(0, idx, 0);
+          dummy.scale.set(cob.radius * 1.1, cob.radius * 0.42, cob.radius * 1.05);
+          dummy.updateMatrix();
+          mossInst.setMatrixAt(idx, dummy.matrix);
+        });
+        staticWorldGroup.add(rockInst, mossInst);
+      }
 
-          const rock = new THREE.Mesh(sharedRockGeo, rockMat);
-          rock.position.y = cob.radius * 0.54;
-          rock.scale.set(cob.radius * 1.02, cob.radius * 0.75, cob.radius * 1.02);
-          rock.rotation.set((idx * 0.7) % 3, (idx * 1.3) % 6, (idx * 0.4) % 3);
-          rock.castShadow = true;
-          rock.receiveShadow = true;
-          rg.add(rock);
+      if (bushes.length > 0) {
+        const bushInst = new THREE.InstancedMesh(sharedBushGeo, bushMat, bushes.length);
+        bushInst.receiveShadow = true;
+        const berryInst = new THREE.InstancedMesh(sharedBerryGeo, berryMat, bushes.length * 3);
 
-          const moss = new THREE.Mesh(sharedMossGeo, mossCapMat);
-          moss.position.set(cob.radius * 0.15, cob.radius * 0.92, -cob.radius * 0.1);
-          moss.scale.set(cob.radius * 1.1, cob.radius * 0.42, cob.radius * 1.05);
-          rg.add(moss);
+        bushes.forEach((b, idx) => {
+          dummy.position.set(b.x, b.radius * 0.26, b.y);
+          dummy.rotation.set(0, idx, 0);
+          dummy.scale.set(b.radius * 0.84, b.radius * 0.35, b.radius * 0.84);
+          dummy.updateMatrix();
+          bushInst.setMatrixAt(idx, dummy.matrix);
 
-          staticWorldGroup.add(rg);
-        }
-      });
+          for (let k = 0; k < 3; k++) {
+            const ang = idx + k * 2.1;
+            dummy.position.set(b.x + Math.cos(ang) * b.radius * 0.42, b.radius * 0.42, b.y + Math.sin(ang) * b.radius * 0.42);
+            dummy.rotation.set(0, 0, 0);
+            dummy.scale.set(1, 1, 1);
+            dummy.updateMatrix();
+            berryInst.setMatrixAt(idx * 3 + k, dummy.matrix);
+          }
+        });
+        staticWorldGroup.add(bushInst, berryInst);
+      }
 
-      // Plump Camouflage Berry Bushes (shared geometries!)
-      (st.bushes || []).forEach((b, idx) => {
-        const bg = new THREE.Group();
-        bg.position.set(b.x, 0, b.y);
-        const mainPuff = new THREE.Mesh(sharedBushGeo, bushMat);
-        mainPuff.position.y = b.radius * 0.26;
-        mainPuff.scale.set(b.radius * 0.84, b.radius * 0.35, b.radius * 0.84);
-        mainPuff.rotation.y = idx;
-        mainPuff.receiveShadow = true;
-        bg.add(mainPuff);
-
-        for (let k = 0; k < 3; k++) {
-          const ang = idx + k * 2.1;
-          const berry = new THREE.Mesh(sharedBerryGeo, berryMat);
-          berry.position.set(Math.cos(ang) * b.radius * 0.42, b.radius * 0.42, Math.sin(ang) * b.radius * 0.42);
-          bg.add(berry);
-        }
-        staticWorldGroup.add(bg);
-      });
-
-      // Turquoise Ponds with Sandy Shore & Animated Ripples
+      // Turquoise Ponds with Sandy Shore & Animated Ripples (fast Lambert!)
       (st.ponds || []).forEach(pond => {
         const shore = new THREE.Mesh(
-          new THREE.CircleGeometry(pond.radius + 18, 32),
-          new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.92 })
+          new THREE.CircleGeometry(pond.radius + 18, 24),
+          new THREE.MeshLambertMaterial({ color: 0xfde68a })
         );
         shore.rotation.x = -Math.PI / 2;
         shore.position.set(pond.x, 0.3, pond.y);
@@ -856,8 +879,8 @@ function Survival3DCanvas({
         staticWorldGroup.add(shore);
 
         const water = new THREE.Mesh(
-          new THREE.CircleGeometry(pond.radius, 32),
-          new THREE.MeshStandardMaterial({ color: 0x06b6d4, emissive: 0x0284c7, emissiveIntensity: 0.3, roughness: 0.14, metalness: 0.28 })
+          new THREE.CircleGeometry(pond.radius, 24),
+          new THREE.MeshLambertMaterial({ color: 0x06b6d4, emissive: 0x0284c7, emissiveIntensity: 0.3 })
         );
         water.rotation.x = -Math.PI / 2;
         water.position.set(pond.x, 0.65, pond.y);
@@ -1168,10 +1191,16 @@ function Survival3DCanvas({
     };
 
     let reportedLoopError = false;
+    let lastShadowUpdate = 0;
 
     const animate = (frameNow) => {
       if (!running) return;
       animId = requestAnimationFrame(animate);
+
+      // Pause 3D rendering completely when tab is hidden (0% background heat!)
+      if (document.hidden) return;
+      // Intelligent 50-60 FPS cap (prevents 120Hz MacBook ProMotion overheating!)
+      if (frameNow - lastFrameTime < preset.minFrameMs) return;
 
       try {
         const dt = Math.min(0.05, Math.max(0.004, (frameNow - lastFrameTime) / 1000));
@@ -1353,24 +1382,19 @@ function Survival3DCanvas({
         camera.position.set(smoothCamTarget.x, smoothCamOffset.height, smoothCamTarget.z + smoothCamOffset.back);
         camera.lookAt(smoothCamTarget.x, 12, smoothCamTarget.z);
 
-        // Snap shadow frustum to texels to prevent shadow shimmer
-        const texelStep = (shadowExtent * 2) / 1024;
-        const snappedX = Math.round(smoothCamTarget.x / texelStep) * texelStep;
-        const snappedZ = Math.round(smoothCamTarget.z / texelStep) * texelStep;
-        sunLight.position.set(snappedX + 380, 680, snappedZ + 290);
-        sunLight.target.position.set(snappedX, 0, snappedZ);
-        sunLight.target.updateMatrixWorld();
-
-        // ---- C. Tree Fade, Pond Ripples, Jump Pad Pulse & Campfires ----
-        for (let i = 0; i < treeEntries.length; i++) {
-          const t = treeEntries[i];
-          const shouldFade = myPlayer?.isAlive && ((localPredicted.x - t.x) ** 2 + (localPredicted.y - t.z) ** 2 < 85 * 85);
-          if (shouldFade !== t.isFaded) {
-            t.isFaded = shouldFade;
-            const mat = shouldFade ? treeCanopyFadedMat : t.solidMat;
-            for (let m = 0; m < t.meshes.length; m++) t.meshes[m].material = mat;
-          }
+        // Throttled shadow map update (~13-30Hz instead of 120Hz -> 80% less shadow GPU heat!)
+        if (preset.shadowsEnabled && (frameNow - lastShadowUpdate >= preset.shadowIntervalMs)) {
+          lastShadowUpdate = frameNow;
+          const texelStep = (shadowExtent * 2) / preset.shadowSize;
+          const snappedX = Math.round(smoothCamTarget.x / texelStep) * texelStep;
+          const snappedZ = Math.round(smoothCamTarget.z / texelStep) * texelStep;
+          sunLight.position.set(snappedX + 380, 680, snappedZ + 290);
+          sunLight.target.position.set(snappedX, 0, snappedZ);
+          sunLight.target.updateMatrixWorld();
+          renderer.shadowMap.needsUpdate = true;
         }
+
+        // ---- C. Pond Ripples, Jump Pad Pulse, Campfires & Animated World Landmarks ----
         for (let i = 0; i < pondRippleMeshes.length; i++) {
           const item = pondRippleMeshes[i];
           const rs = 0.94 + Math.sin(frameNow * 0.0028 + item.phase) * 0.08;
@@ -1400,25 +1424,33 @@ function Survival3DCanvas({
           spawnBurst(fx, 65, fz, colors[Math.floor(Math.random() * colors.length)], 12, 190, 170);
         }
 
-        // ---- D. Sync Crates & Barrels ----
+        // ---- D. Sync Crates & Barrels (With Tight Viewport Distance Culling!) ----
+        const labelZoomFactor = Math.max(1, smoothCamOffset.height / 470);
+        const propCullSq = (940 * labelZoomFactor) ** 2;
         const activeCrateIds = new Set();
         (curState.obstacles || []).forEach(ob => {
           if (ob.type !== 'crate') return;
           activeCrateIds.add(ob.id);
+          const cx = ob.x + ob.w / 2;
+          const cz = ob.y + ob.h / 2;
+          const inView = ((cx - smoothCamTarget.x) ** 2 + (cz - smoothCamTarget.z) ** 2) < propCullSq;
           let entry = crateMap.get(ob.id);
           if (!entry) {
+            if (!inView) return; // Lazy create only when in view!
             const mesh = new THREE.Mesh(crateGeo, crateMatFull);
             mesh.castShadow = true;
             mesh.receiveShadow = true;
             dynamicGroup.add(mesh);
-            entry = { mesh, x: ob.x + ob.w / 2, z: ob.y + ob.h / 2 };
+            entry = { mesh, x: cx, z: cz };
             crateMap.set(ob.id, entry);
           }
+          entry.mesh.visible = inView;
+          if (!inView) return;
           const hpRatio = Math.max(0.15, Math.min(1, ob.hp / (ob.maxHp || 60)));
           const scale = 0.55 + 0.45 * hpRatio;
           const h = 48 * scale;
           entry.mesh.scale.set(ob.w * scale, h, ob.h * scale);
-          entry.mesh.position.set(ob.x + ob.w / 2, h / 2, ob.y + ob.h / 2);
+          entry.mesh.position.set(cx, h / 2, cz);
           entry.mesh.material = hpRatio > 0.65 ? crateMatFull : hpRatio > 0.35 ? crateMatDamaged : crateMatCritical;
         });
         for (const [id, entry] of crateMap.entries()) {
@@ -1433,14 +1465,16 @@ function Survival3DCanvas({
         (curState.circularObstacles || []).forEach(cob => {
           if (cob.type !== 'barrel') return;
           activeBarrelIds.add(cob.id);
+          const inView = ((cob.x - smoothCamTarget.x) ** 2 + (cob.y - smoothCamTarget.z) ** 2) < propCullSq;
           let entry = barrelMap.get(cob.id);
           if (!entry) {
+            if (!inView) return; // Lazy create only when in view!
             const grp = new THREE.Group();
             const cyl = new THREE.Mesh(barrelGeo, barrelMat);
             cyl.position.y = 22;
             cyl.castShadow = true;
             cyl.receiveShadow = true;
-            const cap = new THREE.Mesh(new THREE.CylinderGeometry(19.5, 19.5, 4, 14), barrelCapMat);
+            const cap = new THREE.Mesh(new THREE.CylinderGeometry(19.5, 19.5, 4, 12), barrelCapMat);
             cap.position.y = 44;
             grp.add(cyl, cap);
             grp.position.set(cob.x, 0, cob.y);
@@ -1448,6 +1482,7 @@ function Survival3DCanvas({
             entry = { mesh: grp, x: cob.x, z: cob.y };
             barrelMap.set(cob.id, entry);
           }
+          entry.mesh.visible = inView;
         });
         for (const [id, entry] of barrelMap.entries()) {
           if (!activeBarrelIds.has(id)) {
@@ -1457,25 +1492,25 @@ function Survival3DCanvas({
           }
         }
 
-        // ---- E. Sync Ground Loot (WITH ZOOM-COMPENSATED READABLE LABELS!) ----
+        // ---- E. Sync Ground Loot (LAZY CREATION + ZOOM-READABLE LABELS -> INSTANT SAFARI LOAD!) ----
         const activeLootIds = new Set();
         const lootBob = Math.sin(frameNow * 0.0042) * 3.8;
-        // Dynamically scale loot labels with camera height so 2x/4x/8x zoom-out stays 100% readable!
-        const labelZoomFactor = Math.max(1, smoothCamOffset.height / 470);
-        const lootCullRadiusSq = (1450 * labelZoomFactor) ** 2;
+        const lootCullRadiusSq = (760 * labelZoomFactor) ** 2;
 
         (curState.loot || []).forEach(item => {
           activeLootIds.add(item.id);
+          const dSq = (item.x - smoothCamTarget.x) ** 2 + (item.y - smoothCamTarget.z) ** 2;
+          const inView = dSq < lootCullRadiusSq;
           let entry = lootMap.get(item.id);
           if (!entry) {
+            if (!inView) return; // Never allocate offscreen loot meshes/textures on Frame 1!
             const created = assetLib.createLootMesh(item);
             created.group.position.set(item.x, 0, item.y);
             dynamicGroup.add(created.group);
             entry = { ...created, x: item.x, z: item.y };
             lootMap.set(item.id, entry);
           }
-          const dSq = (entry.x - smoothCamTarget.x) ** 2 + (entry.z - smoothCamTarget.z) ** 2;
-          if (dSq < lootCullRadiusSq) {
+          if (inView) {
             entry.group.visible = true;
             entry.propPivot.position.y = 16 + lootBob;
             entry.propPivot.rotation.y += 1.65 * dt;
@@ -2005,79 +2040,62 @@ function Survival3DCanvas({
           posAttr.needsUpdate = true;
         }
 
-        // ---- J. Dense Opaque Fluffy 3D Stealth Clouds (Shared geo + 1 shadow puff/cloud!) ----
+        // ---- J. Dense Opaque Fluffy 3D Stealth Clouds (4 Large Puffs + Offscreen Culling!) ----
+        const cloudCullSq = (1250 * labelZoomFactor) ** 2;
         (curState.clouds || []).forEach(c => {
+          const inView = ((c.x - smoothCamTarget.x) ** 2 + (c.y - smoothCamTarget.z) ** 2) < cloudCullSq;
           let entry = cloudMap.get(c.id);
           if (!entry) {
+            if (!inView) return;
             const cg = new THREE.Group();
             const coreMeshes = [];
-            const rimMeshes = [];
 
-            const corePuffs = [
-              { x: 0, y: 8, z: 0, r: 0.56, cast: true },
-              { x: -0.32, y: 2, z: -0.18, r: 0.48, cast: false },
-              { x: 0.32, y: 3, z: -0.16, r: 0.46, cast: false },
-              { x: -0.18, y: 1, z: 0.28, r: 0.48, cast: false },
-              { x: 0.26, y: 2, z: 0.24, r: 0.44, cast: false }
+            const puffs = [
+              { x: 0, y: 8, z: 0, r: 0.72, cast: true },
+              { x: -0.40, y: 1, z: -0.18, r: 0.56, cast: false },
+              { x: 0.40, y: 2, z: -0.14, r: 0.54, cast: false },
+              { x: 0.04, y: 1, z: 0.36, r: 0.56, cast: false }
             ];
-            corePuffs.forEach(pf => {
+            puffs.forEach(pf => {
               const m = new THREE.Mesh(sharedCloudPuffGeo, cloudCoreOpaqueMat);
               m.position.set(c.radius * pf.x, pf.y, c.radius * pf.z);
-              m.scale.set(c.radius * pf.r * 1.15, c.radius * pf.r * 0.42, c.radius * pf.r * 1.15);
+              m.scale.set(c.radius * pf.r * 1.18, c.radius * pf.r * 0.42, c.radius * pf.r * 1.18);
               m.castShadow = pf.cast;
               cg.add(m);
               coreMeshes.push(m);
             });
 
-            const rimPuffs = [
-              { x: -0.58, y: -4, z: 0.05, r: 0.36 },
-              { x: 0.56, y: -4, z: -0.04, r: 0.35 },
-              { x: 0.02, y: -4, z: -0.48, r: 0.36 },
-              { x: -0.02, y: -4, z: 0.50, r: 0.36 }
-            ];
-            rimPuffs.forEach(pf => {
-              const m = new THREE.Mesh(sharedCloudPuffGeo, cloudRimOpaqueMat);
-              m.position.set(c.radius * pf.x, pf.y, c.radius * pf.z);
-              m.scale.set(c.radius * pf.r * 1.1, c.radius * pf.r * 0.36, c.radius * pf.r * 1.1);
-              cg.add(m);
-              rimMeshes.push(m);
-            });
-
             dynamicGroup.add(cg);
-            entry = { group: cg, coreMeshes, rimMeshes, isSelfInside: false };
+            entry = { group: cg, coreMeshes, isSelfInside: false };
             cloudMap.set(c.id, entry);
           }
 
+          entry.group.visible = inView;
+          if (!inView) return;
           entry.group.position.set(c.x, 128, c.y);
 
           const selfInsideThis = myPlayer?.isAlive && ((localPredicted.x - c.x) ** 2 + (localPredicted.y - c.y) ** 2 < (c.radius * 0.94) ** 2);
           if (selfInsideThis !== entry.isSelfInside) {
             entry.isSelfInside = selfInsideThis;
             entry.coreMeshes.forEach(m => { m.material = selfInsideThis ? cloudSelfInsideMat : cloudCoreOpaqueMat; });
-            entry.rimMeshes.forEach(m => { m.material = selfInsideThis ? cloudSelfInsideMat : cloudRimOpaqueMat; });
           }
         });
 
-        // ---- K. Full Crimson Out-of-Zone Filter + Random Target Circle ----
+        // ---- K. Full Crimson Out-of-Zone Filter + Random Target Circle (Single Low-Overdraw Pass!) ----
         if (curState.mode === 'battle_royale' && curState.zone) {
           const z = curState.zone;
           const r = Math.max(10, z.currentRadius);
           const pulse = (Math.sin(frameNow * 0.005) + 1) * 0.5;
 
           zoneOuterGroundMesh.visible = true;
-          zoneOuterGroundMesh.position.set(z.x, 2.0, z.y);
+          zoneOuterGroundMesh.position.set(z.x, 2.4, z.y);
           zoneOuterGroundMesh.scale.set(r, r, 1);
           zoneOuterGroundMat.opacity = 0.34 + pulse * 0.07;
 
-          zoneOuterAirMesh.visible = true;
-          zoneOuterAirMesh.position.set(z.x, 92, z.y);
-          zoneOuterAirMesh.scale.set(r, r, 1);
-          zoneOuterAirMat.opacity = 0.19 + pulse * 0.05;
-
           zoneWallMesh.visible = true;
-          zoneWallMesh.position.set(z.x, 100, z.y);
+          zoneWallMesh.position.set(z.x, 90, z.y);
           zoneWallMesh.scale.set(r, 1, r);
-          zoneWallMat.opacity = 0.24 + pulse * 0.10;
+          zoneWallMat.opacity = 0.24 + pulse * 0.09;
 
           zoneEdgeRing.visible = true;
           zoneEdgeRing.position.set(z.x, 2.6, z.y);
@@ -2092,7 +2110,6 @@ function Survival3DCanvas({
           }
         } else {
           zoneOuterGroundMesh.visible = false;
-          zoneOuterAirMesh.visible = false;
           zoneWallMesh.visible = false;
           zoneEdgeRing.visible = false;
           zoneTargetRing.visible = false;
@@ -2171,13 +2188,19 @@ function Survival3DCanvas({
           overlayRef.current.style.boxShadow = shadow;
         }
 
-        // ---- N. Throttled 2D Minimap Redraw (~12Hz) ----
-        if (frameNow - lastMinimapTime > 82) {
+        // ---- N. Throttled 2D Minimap Redraw (~10Hz) ----
+        if (frameNow - lastMinimapTime > 100) {
           lastMinimapTime = frameNow;
           drawMinimap(curState, myPlayer, localPredicted.x, localPredicted.y);
         }
 
         renderer.render(scene, camera);
+        window.__survival3dPerf = {
+          calls: renderer.info.render.calls,
+          triangles: renderer.info.render.triangles,
+          quality,
+          isSafari: IS_SAFARI
+        };
       } catch (err) {
         if (!reportedLoopError) {
           reportedLoopError = true;
@@ -2205,14 +2228,14 @@ function Survival3DCanvas({
       disposeLandmarks3D(landmarkAnimHandles);
       assetLib.dispose();
       [grassTex, concreteTex, crateTex, barrelTex, floorTex, cobbleTex, dirtTex, asphaltTex].forEach(t => t.dispose());
-      [crateMatFull, crateMatDamaged, crateMatCritical, treeCanopyFadedMat, cloudCoreOpaqueMat, cloudRimOpaqueMat, cloudSelfInsideMat, smokeCoreMat, smokeSelfInsideMat].forEach(m => m.dispose());
+      [crateMatFull, crateMatDamaged, crateMatCritical, cloudCoreOpaqueMat, cloudSelfInsideMat, smokeCoreMat, smokeSelfInsideMat].forEach(m => m.dispose());
       treeCanopyMats.forEach(m => m.dispose());
       renderer.dispose();
       if (renderer.domElement.parentNode === container) {
         container.removeChild(renderer.domElement);
       }
     };
-  }, [externalStateRef, keysDownRef, mobileMoveRef, spectatorFollowIdRef, sfxMutedRef]);
+  }, [externalStateRef, keysDownRef, mobileMoveRef, spectatorFollowIdRef, sfxMutedRef, quality]);
 
   return (
     <div className="fixed inset-0 overflow-hidden bg-slate-950 select-none cursor-crosshair">

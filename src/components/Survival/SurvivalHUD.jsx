@@ -105,14 +105,14 @@ function SurvivalHUD({
           <button
             type="button"
             onClick={onLeave}
-            className="p-2.5 rounded-2xl bg-slate-900/85 hover:bg-slate-800 border border-slate-700/80 text-white backdrop-blur-md shadow-lg transition active:scale-95 cursor-pointer flex items-center gap-2 text-xs font-bold"
+            className="p-2.5 rounded-2xl bg-slate-900/92 hover:bg-slate-800 border border-slate-700/80 text-white shadow-lg transition active:scale-95 cursor-pointer flex items-center gap-2 text-xs font-bold"
           >
             <ArrowLeft className="w-4 h-4" />
             <span className="hidden sm:inline">Lobiye Dön</span>
           </button>
 
           {/* Mode Badge */}
-          <div className="px-3.5 py-2 rounded-2xl bg-slate-900/85 border border-slate-700/80 backdrop-blur-md text-xs font-bold text-slate-200 flex items-center gap-2 shadow-lg">
+          <div className="px-3.5 py-2 rounded-2xl bg-slate-900/92 border border-slate-700/80 text-xs font-bold text-slate-200 flex items-center gap-2 shadow-lg">
             {state?.mode === 'battle_royale' ? (
               <>
                 <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
@@ -147,7 +147,7 @@ function SurvivalHUD({
                 <span>⚠️ TEHLİKE: ALAN DARALIYOR! ({zoneTimeUntilNext}s)</span>
               </div>
             ) : (
-              <div className="px-4 py-1.5 rounded-2xl bg-slate-900/85 border border-slate-700/80 backdrop-blur-md shadow-lg flex items-center gap-2 text-xs font-bold text-slate-300">
+              <div className="px-4 py-1.5 rounded-2xl bg-slate-900/92 border border-slate-700/80 shadow-lg flex items-center gap-2 text-xs font-bold text-slate-300">
                 <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse" />
                 <span>ALAN DARALMASINA:</span>
                 <span className="font-mono text-emerald-400 font-black text-sm">{formatTime(zoneTimeUntilNext)}</span>
@@ -161,7 +161,7 @@ function SurvivalHUD({
           {killfeed.slice(-4).map((k, idx) => (
             <div
               key={idx}
-              className="px-3 py-1 rounded-xl bg-slate-900/85 border border-slate-700/70 text-[11px] font-bold text-slate-200 backdrop-blur-xs shadow-md animate-fade-in flex items-center gap-1.5"
+              className="px-3 py-1 rounded-xl bg-slate-900/92 border border-slate-700/70 text-[11px] font-bold text-slate-200 shadow-md animate-fade-in flex items-center gap-1.5"
             >
               <span className="text-red-400">{k.killerName || 'Biri'}</span>
               <span className="text-slate-400 text-[10px]">avladı</span>
@@ -173,7 +173,7 @@ function SurvivalHUD({
 
       {/* CENTER DEATH NOTIFICATION (Hidden in 3D Free-Roam Spectator Mode so user can inspect the map freely) */}
       {!isAlive && !hideCenterDeathCard && (
-        <div className="self-center px-6 py-3 rounded-2xl bg-red-950/90 border border-red-500/60 backdrop-blur-md text-center shadow-2xl animate-bounce-subtle">
+        <div className="self-center px-6 py-3 rounded-2xl bg-red-950/90 border border-red-500/60 text-center shadow-2xl animate-bounce-subtle">
           <span className="text-red-400 font-heading font-black text-lg block">
             ELENDİN!
           </span>
@@ -185,7 +185,7 @@ function SurvivalHUD({
 
       {/* HEALING PROGRESS CHANNEL NOTIFICATION */}
       {isAlive && myPlayer.healingItem && (
-        <div className="self-center px-6 py-3.5 rounded-2xl bg-emerald-950/95 border-2 border-emerald-500/80 backdrop-blur-md text-center shadow-2xl animate-fade-in pointer-events-none">
+        <div className="self-center px-6 py-3.5 rounded-2xl bg-emerald-950/95 border-2 border-emerald-500/80 text-center shadow-2xl animate-fade-in pointer-events-none">
           <div className="flex items-center justify-center gap-2 text-emerald-400 font-heading font-black text-sm mb-1.5">
             <span className="text-lg">
               {myPlayer.healingItem === 'bandage' ? '🩹' : myPlayer.healingItem === 'medkit' ? '🧰' : '🥤'}
@@ -206,7 +206,7 @@ function SurvivalHUD({
 
       {/* RECENT LOOT PICKUP TOAST NOTIFICATION */}
       {pickupAlert && (
-        <div className="self-center mb-2 px-4 py-2 rounded-xl bg-slate-900/90 border border-amber-400/80 text-amber-300 font-bold text-xs backdrop-blur-md shadow-xl animate-bounce-subtle pointer-events-none flex items-center gap-2">
+        <div className="self-center mb-2 px-4 py-2 rounded-xl bg-slate-900/90 border border-amber-400/80 text-amber-300 font-bold text-xs shadow-xl animate-bounce-subtle pointer-events-none flex items-center gap-2">
           <Package className="w-4 h-4 text-amber-400" />
           <span>{pickupAlert}</span>
         </div>
@@ -220,7 +220,7 @@ function SurvivalHUD({
           <div className="flex flex-col gap-1.5 w-60 sm:w-68">
             {/* Scope Badge (Equipped or Soft Empty) */}
             {myPlayer.scope && myPlayer.scope !== '1x' ? (
-              <div className="flex items-center justify-between px-3 py-1.5 rounded-xl bg-indigo-950/90 border border-indigo-500/50 text-xs font-bold text-indigo-300 backdrop-blur-md shadow-md">
+              <div className="flex items-center justify-between px-3 py-1.5 rounded-xl bg-indigo-950/90 border border-indigo-500/50 text-xs font-bold text-indigo-300 shadow-md">
                 <div className="flex items-center gap-2">
                   <img
                     src={`/assets/survival/scope${myPlayer.scope}.svg`}
@@ -235,7 +235,7 @@ function SurvivalHUD({
                 </span>
               </div>
             ) : (
-              <div className="flex items-center justify-between px-3 py-1.5 rounded-xl bg-slate-900/60 border border-slate-700/50 text-xs font-medium text-slate-500 backdrop-blur-xs">
+              <div className="flex items-center justify-between px-3 py-1.5 rounded-xl bg-slate-900/60 border border-slate-700/50 text-xs font-medium text-slate-500">
                 <div className="flex items-center gap-1.5 opacity-60">
                   <Crosshair className="w-3.5 h-3.5" />
                   <span>Dürbün:</span>
@@ -246,7 +246,7 @@ function SurvivalHUD({
 
             {/* Helmet Badge (Equipped or Soft Empty) */}
             {myPlayer.helmetLevel > 0 && HELMETS[myPlayer.helmetLevel] ? (
-              <div className="flex items-center justify-between px-3 py-1.5 rounded-xl bg-emerald-950/90 border border-emerald-500/50 text-xs font-bold text-emerald-300 backdrop-blur-md shadow-md">
+              <div className="flex items-center justify-between px-3 py-1.5 rounded-xl bg-emerald-950/90 border border-emerald-500/50 text-xs font-bold text-emerald-300 shadow-md">
                 <div className="flex items-center gap-2">
                   <img
                     src={`/assets/survival/helmet${myPlayer.helmetLevel}.svg`}
@@ -261,7 +261,7 @@ function SurvivalHUD({
                 </span>
               </div>
             ) : (
-              <div className="flex items-center justify-between px-3 py-1.5 rounded-xl bg-slate-900/60 border border-slate-700/50 text-xs font-medium text-slate-500 backdrop-blur-xs">
+              <div className="flex items-center justify-between px-3 py-1.5 rounded-xl bg-slate-900/60 border border-slate-700/50 text-xs font-medium text-slate-500">
                 <div className="flex items-center gap-1.5 opacity-60">
                   <span>🪖</span>
                   <span>Kask:</span>
@@ -272,7 +272,7 @@ function SurvivalHUD({
 
             {/* Vest Badge (Equipped or Soft Empty) */}
             {myPlayer.vestLevel > 0 && ARMORS[myPlayer.vestLevel] ? (
-              <div className="flex items-center justify-between px-3 py-1.5 rounded-xl bg-sky-950/90 border border-sky-500/50 text-xs font-bold text-sky-300 backdrop-blur-md shadow-md">
+              <div className="flex items-center justify-between px-3 py-1.5 rounded-xl bg-sky-950/90 border border-sky-500/50 text-xs font-bold text-sky-300 shadow-md">
                 <div className="flex items-center gap-2">
                   <img
                     src={`/assets/survival/vest${myPlayer.vestLevel}.svg`}
@@ -287,7 +287,7 @@ function SurvivalHUD({
                 </span>
               </div>
             ) : (
-              <div className="flex items-center justify-between px-3 py-1.5 rounded-xl bg-slate-900/60 border border-slate-700/50 text-xs font-medium text-slate-500 backdrop-blur-xs">
+              <div className="flex items-center justify-between px-3 py-1.5 rounded-xl bg-slate-900/60 border border-slate-700/50 text-xs font-medium text-slate-500">
                 <div className="flex items-center gap-1.5 opacity-60">
                   <span>🦺</span>
                   <span>Yelek:</span>
@@ -298,14 +298,14 @@ function SurvivalHUD({
 
             {/* Wet Status Badge */}
             {myPlayer.isWet && (
-              <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-950/90 border border-sky-400/60 text-xs font-bold text-sky-300 backdrop-blur-md shadow-md animate-pulse">
+              <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-950/90 border border-sky-400/60 text-xs font-bold text-sky-300 shadow-md animate-pulse">
                 <span>💧</span>
                 <span>{myPlayer.inWater ? 'Suda Yüzüyor' : 'Islandın (Yavaşlama)'}</span>
               </div>
             )}
           </div>
 
-          <div className={`w-64 sm:w-72 p-3.5 rounded-3xl backdrop-blur-md shadow-2xl flex flex-col gap-2.5 transition-all ${
+          <div className={`w-64 sm:w-72 p-3.5 rounded-3xl shadow-2xl flex flex-col gap-2.5 transition-all ${
             myPlayer.hp <= 45
               ? 'bg-red-950/95 border-2 border-red-500 shadow-red-500/40 ring-4 ring-red-500/20 animate-pulse'
               : 'bg-slate-900/90 border border-slate-700/80'
@@ -378,7 +378,7 @@ function SurvivalHUD({
         <div className="flex flex-col items-center gap-1.5 pointer-events-auto">
           {/* LOW HP CRITICAL ALERT BANNER - Haritayı engellemeden direkt iyileşme envanterinin üzerinde! */}
           {isAlive && myPlayer.hp <= 45 && !myPlayer.healingItem && (
-            <div className="mb-1 px-4 py-2.5 rounded-2xl bg-red-950/95 border-2 border-red-500 text-white backdrop-blur-md shadow-2xl shadow-red-500/40 flex items-center gap-3 animate-pulse">
+            <div className="mb-1 px-4 py-2.5 rounded-2xl bg-red-950/95 border-2 border-red-500 text-white shadow-2xl shadow-red-500/40 flex items-center gap-3 animate-pulse">
               <div className="w-8 h-8 rounded-full bg-red-600/90 flex items-center justify-center text-white shrink-0 shadow-lg shadow-red-500/50">
                 <Heart className="w-4 h-4 text-white fill-white animate-ping" />
               </div>
@@ -430,7 +430,7 @@ function SurvivalHUD({
             <span>İlk Yardım & İyileşme Envanteri</span>
           </div>
 
-          <div className={`flex items-center gap-2 p-1.5 rounded-2xl backdrop-blur-md shadow-2xl transition-all ${
+          <div className={`flex items-center gap-2 p-1.5 rounded-2xl shadow-2xl transition-all ${
             myPlayer.hp <= 45 && ((myPlayer.heals?.medkit || 0) > 0 || (myPlayer.heals?.bandage || 0) > 0)
               ? 'bg-slate-900/95 border-2 border-emerald-400 shadow-emerald-500/30 ring-2 ring-emerald-400/40 animate-pulse'
               : 'bg-slate-900/90 border border-slate-700/80'
@@ -527,10 +527,10 @@ function SurvivalHUD({
               <button
                 type="button"
                 onClick={onPickup}
-                className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl border text-xs font-bold backdrop-blur-md shadow-lg transition active:scale-95 cursor-pointer ${
+                className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl border text-xs font-bold shadow-lg transition active:scale-95 cursor-pointer ${
                   hasHighlight
                     ? 'bg-amber-500/20 border-amber-400 text-amber-300 ring-2 ring-amber-400/40 animate-pulse'
-                    : 'bg-slate-900/85 hover:bg-slate-800 border-slate-700/80 text-slate-300'
+                    : 'bg-slate-900/92 hover:bg-slate-800 border-slate-700/80 text-slate-300'
                 }`}
               >
                 <Package className={`w-4 h-4 ${hasHighlight ? 'text-amber-400' : 'text-slate-400'}`} />
@@ -557,7 +557,7 @@ function SurvivalHUD({
             <button
               type="button"
               onClick={() => onSwitchSlot('primary')}
-              className={`p-3 rounded-2xl border backdrop-blur-md transition cursor-pointer text-left min-w-[155px] sm:min-w-[175px] relative overflow-hidden ${
+              className={`p-3 rounded-2xl border transition cursor-pointer text-left min-w-[155px] sm:min-w-[175px] relative overflow-hidden ${
                 myPlayer.activeSlot === 'primary'
                   ? 'bg-slate-900/95 border-2 border-amber-400 shadow-xl shadow-amber-500/20 ring-2 ring-amber-400/30'
                   : 'bg-slate-900/80 border-slate-700/80 hover:border-slate-600'
@@ -625,7 +625,7 @@ function SurvivalHUD({
             <button
               type="button"
               onClick={() => onSwitchSlot('secondary')}
-              className={`p-3 rounded-2xl border backdrop-blur-md transition cursor-pointer text-left min-w-[155px] sm:min-w-[175px] relative overflow-hidden ${
+              className={`p-3 rounded-2xl border transition cursor-pointer text-left min-w-[155px] sm:min-w-[175px] relative overflow-hidden ${
                 myPlayer.activeSlot === 'secondary'
                   ? 'bg-slate-900/95 border-2 border-amber-400 shadow-xl shadow-amber-500/20 ring-2 ring-amber-400/30'
                   : 'bg-slate-900/80 border-slate-700/80 hover:border-slate-600'
@@ -695,7 +695,7 @@ function SurvivalHUD({
             <button
               type="button"
               onClick={() => onSwitchSlot('melee')}
-              className={`p-3 rounded-2xl border backdrop-blur-md transition cursor-pointer text-left min-w-[70px] ${
+              className={`p-3 rounded-2xl border transition cursor-pointer text-left min-w-[70px] ${
                 myPlayer.activeSlot === 'melee'
                   ? 'bg-amber-600/30 border-2 border-amber-400 shadow-xl shadow-amber-500/20'
                   : 'bg-slate-900/80 border-slate-700/80 hover:border-slate-600'
@@ -711,7 +711,7 @@ function SurvivalHUD({
             <button
               type="button"
               onClick={() => onSwitchSlot('grenade')}
-              className={`p-3 rounded-2xl border backdrop-blur-md transition cursor-pointer text-left min-w-[85px] sm:min-w-[95px] relative overflow-hidden ${
+              className={`p-3 rounded-2xl border transition cursor-pointer text-left min-w-[85px] sm:min-w-[95px] relative overflow-hidden ${
                 myPlayer.activeSlot === 'grenade'
                   ? 'bg-amber-600/30 border-2 border-amber-400 shadow-xl shadow-amber-500/30 ring-2 ring-amber-400/40 animate-pulse'
                   : 'bg-slate-900/80 border-slate-700/80 hover:border-slate-600'

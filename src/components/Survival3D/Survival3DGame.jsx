@@ -38,6 +38,14 @@ export default function Survival3DGame() {
   const [emoteMenuOpen, setEmoteMenuOpen] = useState(false);
   const [sfxMuted, setSfxMuted] = useState(false);
   const [spectatorTargetName, setSpectatorTargetName] = useState(null);
+  const [quality, setQuality] = useState(() => {
+    const isSaf = typeof navigator !== 'undefined' && /^((?!chrome|android|crios|fxios).)*safari/i.test(navigator.userAgent);
+    return isSaf ? 'performance' : 'balanced';
+  });
+
+  const cycleQuality = useCallback(() => {
+    setQuality(prev => (prev === 'performance' ? 'balanced' : prev === 'balanced' ? 'high' : 'performance'));
+  }, []);
 
   const sfxMutedRef = useRef(false);
   sfxMutedRef.current = sfxMuted;
@@ -342,6 +350,7 @@ export default function Survival3DGame() {
         mobileMoveRef={mobileMoveRef}
         spectatorFollowIdRef={spectatorFollowIdRef}
         sfxMutedRef={sfxMutedRef}
+        quality={quality}
         onAim={handleAim}
         onShoot={handleShoot}
         onStopShoot={handleStopShoot}
@@ -395,9 +404,9 @@ export default function Survival3DGame() {
         </div>
       )}
 
-      {/* FREE-ROAM SPECTATOR CONTROL BAR (When dead while match continues!) */}
+      {/* FREE-ROAM SPECTATOR CONTROL BAR (No backdrop-blur over WebGL -> cool GPU!) */}
       {isSpectating && !victoryPhase && (
-        <div className="fixed top-20 left-1/2 -translate-x-1/2 z-30 pointer-events-auto flex items-center gap-2 px-4 py-2 rounded-2xl bg-slate-900/90 border border-cyan-400/50 text-white backdrop-blur-md shadow-2xl">
+        <div className="fixed top-20 left-1/2 -translate-x-1/2 z-30 pointer-events-auto flex items-center gap-2 px-4 py-2 rounded-2xl bg-slate-900/95 border border-cyan-400/50 text-white shadow-2xl">
           <Eye className="w-4 h-4 text-cyan-400 shrink-0" />
           <div className="text-xs font-bold">
             <span className="text-cyan-300">İZLEYİCİ MODU:</span>{' '}
@@ -422,9 +431,9 @@ export default function Survival3DGame() {
         </div>
       )}
 
-      {/* SCOOTER RIDING HUD (Turbo Boost Bar + Dismount/Horn hints) */}
+      {/* SCOOTER RIDING HUD */}
       {myScooter && myPlayer?.isAlive && (
-        <div className="fixed bottom-28 left-1/2 -translate-x-1/2 z-30 pointer-events-auto flex items-center gap-3 px-4 py-2 rounded-2xl bg-slate-900/90 border-2 border-amber-400/80 text-white backdrop-blur-md shadow-xl">
+        <div className="fixed bottom-28 left-1/2 -translate-x-1/2 z-30 pointer-events-auto flex items-center gap-3 px-4 py-2 rounded-2xl bg-slate-900/95 border-2 border-amber-400/80 text-white shadow-xl">
           <Bike className="w-5 h-5 text-amber-400" />
           <div className="w-32">
             <div className="flex justify-between text-[10px] font-black text-amber-300 mb-0.5">
@@ -463,10 +472,10 @@ export default function Survival3DGame() {
               <button
                 type="button"
                 onClick={() => handleSwitchSlot(myPlayer.activeSlot === 'smoke' ? 'primary' : 'smoke')}
-                className={`px-2.5 py-1.5 rounded-xl border text-xs font-black backdrop-blur-md shadow-lg transition cursor-pointer flex items-center gap-1.5 ${
+                className={`px-2.5 py-1.5 rounded-xl border text-xs font-black shadow-lg transition cursor-pointer flex items-center gap-1.5 ${
                   myPlayer.activeSlot === 'smoke'
                     ? 'bg-slate-200 text-slate-900 border-white ring-2 ring-white/60'
-                    : 'bg-slate-900/85 hover:bg-slate-800 border-slate-700 text-slate-200'
+                    : 'bg-slate-900/92 hover:bg-slate-800 border-slate-700 text-slate-200'
                 }`}
                 title="Sis Bombası [Tuş: Q]"
               >
@@ -477,10 +486,10 @@ export default function Survival3DGame() {
               <button
                 type="button"
                 onClick={() => handleSwitchSlot(myPlayer.activeSlot === 'impulse' ? 'primary' : 'impulse')}
-                className={`px-2.5 py-1.5 rounded-xl border text-xs font-black backdrop-blur-md shadow-lg transition cursor-pointer flex items-center gap-1.5 ${
+                className={`px-2.5 py-1.5 rounded-xl border text-xs font-black shadow-lg transition cursor-pointer flex items-center gap-1.5 ${
                   myPlayer.activeSlot === 'impulse'
                     ? 'bg-cyan-400 text-slate-950 border-cyan-200 ring-2 ring-cyan-300/60'
-                    : 'bg-slate-900/85 hover:bg-slate-800 border-slate-700 text-cyan-200'
+                    : 'bg-slate-900/92 hover:bg-slate-800 border-slate-700 text-cyan-200'
                 }`}
                 title="Şok / İtme Bombası [Tuş: X]"
               >
@@ -496,14 +505,14 @@ export default function Survival3DGame() {
               <button
                 type="button"
                 onClick={() => setEmoteMenuOpen(prev => !prev)}
-                className="px-2.5 py-1.5 rounded-xl bg-slate-900/85 hover:bg-slate-800 border border-amber-400/50 text-xs font-black text-amber-300 backdrop-blur-md shadow-lg transition cursor-pointer flex items-center gap-1"
+                className="px-2.5 py-1.5 rounded-xl bg-slate-900/92 hover:bg-slate-800 border border-amber-400/50 text-xs font-black text-amber-300 shadow-lg transition cursor-pointer flex items-center gap-1"
                 title="Tepki / Emote Gönder [Tuş: T]"
               >
                 <Sparkles className="w-3.5 h-3.5" />
                 <span>[T]</span>
               </button>
               {emoteMenuOpen && (
-                <div className="absolute bottom-11 right-0 flex gap-1.5 p-1.5 rounded-2xl bg-slate-900/95 border border-amber-400/50 shadow-2xl backdrop-blur-md">
+                <div className="absolute bottom-11 right-0 flex gap-1.5 p-1.5 rounded-2xl bg-slate-900/95 border border-amber-400/50 shadow-2xl">
                   {SURVIVAL_EMOTES.map(em => (
                     <button
                       key={em.id}
@@ -554,7 +563,7 @@ export default function Survival3DGame() {
                 syncInput(true);
                 setIsChatOpen(true);
               }}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900/85 hover:bg-slate-800 border border-slate-700/80 text-xs font-bold text-white backdrop-blur-md shadow-md transition active:scale-95 cursor-pointer"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900/92 hover:bg-slate-800 border border-slate-700/80 text-xs font-bold text-white shadow-md transition active:scale-95 cursor-pointer"
             >
               <MessageCircle className="w-3.5 h-3.5 text-emerald-400" />
               <span>Sohbet</span>
@@ -564,10 +573,10 @@ export default function Survival3DGame() {
               type="button"
               onClick={toggleMic}
               title={micEnabled ? 'Mikrofon Açık — Kapat' : 'Mikrofon Kapalı — Aç'}
-              className={`p-1.5 rounded-xl border backdrop-blur-md shadow-md transition active:scale-95 cursor-pointer ${
+              className={`p-1.5 rounded-xl border shadow-md transition active:scale-95 cursor-pointer ${
                 micEnabled
-                  ? `bg-emerald-500/90 hover:bg-emerald-600 border-emerald-400 text-white ${isSelfSpeaking ? 'ring-2 ring-emerald-300' : ''}`
-                  : 'bg-slate-900/85 hover:bg-slate-800 border-slate-700/80 text-slate-300'
+                  ? `bg-emerald-500/95 hover:bg-emerald-600 border-emerald-400 text-white ${isSelfSpeaking ? 'ring-2 ring-emerald-300' : ''}`
+                  : 'bg-slate-900/92 hover:bg-slate-800 border-slate-700/80 text-slate-300'
               }`}
             >
               {micEnabled ? <Mic className="w-3.5 h-3.5" /> : <MicOff className="w-3.5 h-3.5" />}
@@ -577,10 +586,10 @@ export default function Survival3DGame() {
               type="button"
               onClick={toggleSpeaker}
               title={speakerEnabled ? 'Sesli Sohbet Sesi Açık — Kapat' : 'Sesli Sohbet Sesi Kapalı — Aç'}
-              className={`p-1.5 rounded-xl border backdrop-blur-md shadow-md transition active:scale-95 cursor-pointer ${
+              className={`p-1.5 rounded-xl border shadow-md transition active:scale-95 cursor-pointer ${
                 speakerEnabled
-                  ? 'bg-slate-900/85 hover:bg-slate-800 border-slate-700/80 text-sky-400'
-                  : 'bg-rose-500/90 hover:bg-rose-600 border-rose-400 text-white'
+                  ? 'bg-slate-900/92 hover:bg-slate-800 border-slate-700/80 text-sky-400'
+                  : 'bg-rose-500/95 hover:bg-rose-600 border-rose-400 text-white'
               }`}
             >
               {speakerEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
@@ -591,15 +600,31 @@ export default function Survival3DGame() {
                 type="button"
                 onClick={() => setSfxMuted(m => !m)}
                 title={sfxMuted ? 'Oyun Ses Efektleri Kapalı — Aç' : 'Oyun Ses Efektleri Açık — Kapat'}
-                className={`p-1.5 rounded-xl border backdrop-blur-md shadow-md transition active:scale-95 cursor-pointer ${
+                className={`p-1.5 rounded-xl border shadow-md transition active:scale-95 cursor-pointer ${
                   sfxMuted
-                    ? 'bg-slate-800/90 border-slate-600 text-slate-500 line-through'
-                    : 'bg-slate-900/85 hover:bg-slate-800 border-slate-700/80 text-amber-400'
+                    ? 'bg-slate-800/95 border-slate-600 text-slate-500 line-through'
+                    : 'bg-slate-900/92 hover:bg-slate-800 border-slate-700/80 text-amber-400'
                 }`}
               >
                 <Music className="w-3.5 h-3.5" />
               </button>
             )}
+
+            {/* 1-Click GPU Quality / Thermal Mode Switcher (Auto-defaults to Cool/Serin on Safari!) */}
+            <button
+              type="button"
+              onClick={cycleQuality}
+              title="Grafik & Isınma Modunu Değiştir (Serin / Dengeli / Yüksek)"
+              className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-black shadow-md transition active:scale-95 cursor-pointer ${
+                quality === 'performance'
+                  ? 'bg-emerald-950/95 border-emerald-400/70 text-emerald-300'
+                  : quality === 'balanced'
+                  ? 'bg-slate-900/92 border-cyan-400/60 text-cyan-300'
+                  : 'bg-amber-950/95 border-amber-400/70 text-amber-300'
+              }`}
+            >
+              {quality === 'performance' ? '⚡ Serin' : quality === 'balanced' ? '✨ Dengeli' : '💎 Yüksek'}
+            </button>
           </div>
         )}
       </div>

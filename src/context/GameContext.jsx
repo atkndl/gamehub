@@ -280,7 +280,7 @@ export function GameProvider({ children }) {
         }
       }
 
-      if (urgent || (now - lastSurvivalHudSyncRef.current >= 95)) {
+      if (urgent || (now - lastSurvivalHudSyncRef.current >= 135)) {
         lastSurvivalHudSyncRef.current = now;
         setSurvivalState(merged);
       }
