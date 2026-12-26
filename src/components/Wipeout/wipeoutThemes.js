@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { getSharedMicroNoiseTexture, createDisplacedGeometry } from '../Survival3D/proceduralAssets';
 
 /**
  * Procedural 3D Visual Theme Builder for Wipeout 3D
@@ -26,9 +27,24 @@ export function createThemeResources(themeId) {
   const disposables = { textures: [], materials: [], geometries: [] };
   const trackTex = (t) => { disposables.textures.push(t); return t; };
   const trackMat = (m) => { disposables.materials.push(m); return m; };
+  const micro = getSharedMicroNoiseTexture();
 
-  const lambert = (opts) => trackMat(new THREE.MeshLambertMaterial(opts));
-  const basic = (opts) => trackMat(new THREE.MeshBasicMaterial(opts));
+  // Upgraded to tactile PBR MeshStandardMaterial with procedural bump + roughness noise!
+  const lambert = (opts = {}) => trackMat(new THREE.MeshStandardMaterial({
+    roughness: themeId === 'cardboard' ? 0.88 : themeId === 'synthwave' ? 0.36 : 0.62,
+    metalness: themeId === 'synthwave' ? 0.35 : themeId === 'carnival' ? 0.12 : 0.06,
+    bumpMap: opts.bumpMap !== undefined ? opts.bumpMap : micro,
+    bumpScale: opts.bumpScale ?? (themeId === 'cardboard' ? 0.42 : 0.22),
+    roughnessMap: opts.roughnessMap !== undefined ? opts.roughnessMap : micro,
+    ...opts
+  }));
+  const basic = (opts = {}) => trackMat(new THREE.MeshStandardMaterial({
+    emissive: opts.color ?? 0xffffff,
+    emissiveIntensity: 0.72,
+    roughness: 0.35,
+    metalness: 0.15,
+    ...opts
+  }));
 
   let skyHex = 0x5ec7f8;
   let fogHex = 0x8ad8fa;
@@ -317,7 +333,16 @@ export function buildThemeScenery(themeId, themeRes, parentGroup) {
     bobbers: []
   };
 
-  const lambert = (opts) => new THREE.MeshLambertMaterial(opts);
+  const micro = getSharedMicroNoiseTexture();
+  const lambert = (opts = {}) => new THREE.MeshStandardMaterial({
+    roughness: themeId === 'cardboard' ? 0.88 : 0.68,
+    metalness: 0.08,
+    bumpMap: micro,
+    bumpScale: 0.25,
+    roughnessMap: micro,
+    flatShading: true,
+    ...opts
+  });
 
   // Far-below ocean / floor plane
   const seaPlane = new THREE.Mesh(
@@ -474,10 +499,11 @@ export function buildThemeScenery(themeId, themeRes, parentGroup) {
       animHandles.bobbers.push({ mesh: bg, baseY: by, amp: 2.2, phase: i * 1.6 });
     });
 
-    // 4. Crumpled Paper Balls floating on folded sea below!
+    // 4. Crumpled Paper Balls floating on folded sea below (displaced low-poly dodecahedron!)
     const paperMat = lambert({ color: 0xf8fafc, flatShading: true });
+    const crumpledGeo = createDisplacedGeometry(new THREE.DodecahedronGeometry(2.6, 0), 0.18, 2.2, 1.5);
     for (let i = 0; i < 14; i++) {
-      const ball = new THREE.Mesh(new THREE.DodecahedronGeometry(2.6, 0), paperMat);
+      const ball = new THREE.Mesh(crumpledGeo, paperMat);
       ball.position.set((Math.random() - 0.5) * 90, -16.5, -20 - i * 22);
       parentGroup.add(ball);
     }
@@ -575,13 +601,14 @@ export function createWipeoutRunnerRig(player, isSelf, themeRes) {
   const bodyPivot = new THREE.Group();
   root.add(bodyPivot);
 
+  const micro = getSharedMicroNoiseTexture();
   let bodyMat;
   if (style === 'neon') {
-    bodyMat = new THREE.MeshLambertMaterial({ color: 0x11132e, emissive: bodyColor, emissiveIntensity: 0.85 });
+    bodyMat = new THREE.MeshStandardMaterial({ color: 0x11132e, emissive: bodyColor, emissiveIntensity: 0.85, roughness: 0.3, metalness: 0.4, bumpMap: micro, bumpScale: 0.15 });
   } else {
-    bodyMat = new THREE.MeshLambertMaterial({ color: bodyColor, flatShading: style === 'origami' });
+    bodyMat = new THREE.MeshStandardMaterial({ color: bodyColor, flatShading: style === 'origami', roughness: style === 'origami' ? 0.86 : 0.48, metalness: 0.1, bumpMap: micro, bumpScale: 0.18, roughnessMap: micro });
   }
-  const faceMat = new THREE.MeshLambertMaterial({ color: style === 'neon' ? 0x09061a : 0xffe0bd, flatShading: style === 'origami' });
+  const faceMat = new THREE.MeshStandardMaterial({ color: style === 'neon' ? 0x09061a : 0xffe0bd, flatShading: style === 'origami', roughness: 0.65, metalness: 0.04 });
   const eyeMat = new THREE.MeshBasicMaterial({ color: style === 'neon' ? 0x22d3ee : 0x0f172a });
 
   const leftLeg = new THREE.Group();

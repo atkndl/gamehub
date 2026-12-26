@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { createThemeResources, buildThemeScenery, createWipeoutRunnerRig } from './wipeoutThemes';
 import { wipeoutSfx } from './wipeoutAudio';
 
@@ -51,28 +52,38 @@ function WipeoutCanvas({ stateRef, staticRef, myPlayerId, themeId, previewThemeI
     });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isSafari ? 1.25 : 1.5));
     renderer.setSize(window.innerWidth, window.innerHeight);
-    renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.BasicShadowMap;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.05;
+    renderer.toneMappingExposure = activeTheme === 'synthwave' ? 1.12 : 1.04;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
     const themeRes = createThemeResources(activeTheme);
     scene.background = new THREE.Color(themeRes.skyHex);
-    scene.fog = new THREE.Fog(themeRes.fogHex, themeRes.fogNear, themeRes.fogFar);
+    scene.fog = new THREE.FogExp2(themeRes.fogHex, activeTheme === 'synthwave' ? 0.0024 : 0.0018);
+
+    // PMREMGenerator + RoomEnvironment for rich stylized diorama ambient reflections!
+    const pmremGenerator = new THREE.PMREMGenerator(renderer);
+    const roomEnv = new RoomEnvironment();
+    const envRenderTarget = pmremGenerator.fromScene(roomEnv, 0.04);
+    scene.environment = envRenderTarget.texture;
+    if ('environmentIntensity' in scene) scene.environmentIntensity = activeTheme === 'synthwave' ? 0.38 : 0.56;
+    pmremGenerator.dispose();
+    roomEnv.dispose();
 
     const camera = new THREE.PerspectiveCamera(52, window.innerWidth / Math.max(1, window.innerHeight), 0.5, 620);
     camera.position.set(0, 22, 26);
 
-    const hemiLight = new THREE.HemisphereLight(themeRes.hemiSky, themeRes.hemiGround, themeRes.hemiInt);
+    const hemiLight = new THREE.HemisphereLight(themeRes.hemiSky, themeRes.hemiGround, themeRes.hemiInt * 0.9);
     scene.add(hemiLight);
 
-    const dirLight = new THREE.DirectionalLight(themeRes.sunColor, themeRes.sunInt);
+    const dirLight = new THREE.DirectionalLight(themeRes.sunColor, themeRes.sunInt * 1.1);
     dirLight.position.set(45, 85, 35);
     dirLight.castShadow = true;
-    dirLight.shadow.mapSize.width = isSafari ? 512 : 1024;
-    dirLight.shadow.mapSize.height = isSafari ? 512 : 1024;
+    dirLight.shadow.mapSize.width = 2048;
+    dirLight.shadow.mapSize.height = 2048;
     dirLight.shadow.camera.near = 10;
     dirLight.shadow.camera.far = 260;
     const sc = 48;
@@ -80,7 +91,8 @@ function WipeoutCanvas({ stateRef, staticRef, myPlayerId, themeId, previewThemeI
     dirLight.shadow.camera.right = sc;
     dirLight.shadow.camera.top = sc;
     dirLight.shadow.camera.bottom = -sc;
-    dirLight.shadow.bias = -0.0008;
+    dirLight.shadow.bias = -0.0005;
+    dirLight.shadow.normalBias = 0.03;
     scene.add(dirLight);
     scene.add(dirLight.target);
 
@@ -106,12 +118,12 @@ function WipeoutCanvas({ stateRef, staticRef, myPlayerId, themeId, previewThemeI
     const bananaMap = new Map();
     const playerMap = new Map();
 
-    // Shared Dynamic Geometries / Materials
+    // Shared Dynamic Geometries / PBR Materials
     const boxTex = makeMysteryBoxTexture();
     const skillBoxGeo = new THREE.BoxGeometry(1.95, 1.95, 1.95);
-    const skillBoxMat = new THREE.MeshLambertMaterial({ map: boxTex, emissive: 0xd97706, emissiveIntensity: 0.28 });
+    const skillBoxMat = new THREE.MeshStandardMaterial({ map: boxTex, emissive: 0xd97706, emissiveIntensity: 0.3, roughness: 0.38, metalness: 0.18 });
     const bananaGeo = new THREE.TorusGeometry(0.65, 0.24, 6, 12, Math.PI * 1.15);
-    const bananaMat = new THREE.MeshLambertMaterial({ color: 0xfacc15, emissive: 0xca8a04, emissiveIntensity: 0.25 });
+    const bananaMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xca8a04, emissiveIntensity: 0.2, roughness: 0.45, metalness: 0.05 });
     const breakTileGeo = new THREE.BoxGeometry(1, 0.75, 1);
 
     // Pooled Burst Particles (Confetti, Stars, Snowflakes, Sparks — zero GC!)
@@ -650,6 +662,7 @@ function WipeoutCanvas({ stateRef, staticRef, myPlayerId, themeId, previewThemeI
       window.removeEventListener('wipeout3d_events', handleEvents);
       window.removeEventListener('resize', handleResize);
       themeRes.dispose();
+      envRenderTarget.dispose();
       boxTex.dispose();
       skillBoxGeo.dispose();
       skillBoxMat.dispose();

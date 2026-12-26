@@ -7,10 +7,227 @@ import * as THREE from 'three';
  * and shared GPU material/texture pools for locked 60 FPS online performance.
  */
 
-// Lightweight stylized cartoon material helper (Lambert = 65% less GPU heat & 5x faster Safari WebGL compile!)
+// Shared subtle micro-grain bump & roughness texture so NO surface is ever bare flat color!
+let _sharedMicroNoiseTex = null;
+export function getSharedMicroNoiseTexture() {
+  if (_sharedMicroNoiseTex) return _sharedMicroNoiseTex;
+  const size = 128;
+  const { canvas, ctx } = makeCanvas(size, size);
+  ctx.fillStyle = '#808080';
+  ctx.fillRect(0, 0, size, size);
+  for (let i = 0; i < 620; i++) {
+    const v = 96 + ((i * 53) % 64);
+    ctx.fillStyle = `rgb(${v},${v},${v})`;
+    ctx.fillRect((i * 37) % size, (i * 71) % size, 2 + (i % 3), 2 + ((i + 1) % 3));
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(3, 3);
+  _sharedMicroNoiseTex = tex;
+  return tex;
+}
+
+// Stylized PBR Material helper (MeshStandardMaterial + procedural micro-roughness/bump so no bare plastic!)
+export function pbrMat(opts = {}) {
+  const micro = getSharedMicroNoiseTexture();
+  return new THREE.MeshStandardMaterial({
+    roughness: opts.roughness ?? 0.72,
+    metalness: opts.metalness ?? 0.08,
+    bumpMap: opts.bumpMap !== undefined ? opts.bumpMap : micro,
+    bumpScale: opts.bumpScale ?? 0.35,
+    roughnessMap: opts.roughnessMap !== undefined ? opts.roughnessMap : micro,
+    ...opts
+  });
+}
+
+// Keep internal alias so all character/weapon/prop builders automatically upgrade to rich PBR!
 function lambert(opts) {
-  const { roughness, metalness, ...rest } = opts || {};
-  return new THREE.MeshLambertMaterial(rest);
+  return pbrMat(opts);
+}
+
+/**
+ * Deterministic spatial vertex displacement for stylized low-poly organic geometry
+ * (Welded across shared coordinates so zero cracks/seams appear!)
+ */
+export function createDisplacedGeometry(geometry, amplitude = 0.09, freq = 3.2, seed = 1.7) {
+  const pos = geometry.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    const n =
+      Math.sin(x * freq + seed) * Math.cos(y * (freq * 1.13) - seed * 0.7) * Math.sin(z * (freq * 0.91) + seed * 1.3) +
+      0.5 * Math.cos((x + y - z) * freq * 1.7 + seed * 2.1);
+    const factor = 1 + n * amplitude;
+    pos.setXYZ(i, x * factor, y * factor, z * factor);
+  }
+  pos.needsUpdate = true;
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+/**
+ * Soft feathered radial cloud wisp & ground shadow textures (replaces opaque white sphere clouds!)
+ */
+export function createSoftCloudTextures() {
+  // 1. Dreamy translucent multi-lobe cloud wisp texture
+  const wisp = makeCanvas(256, 256);
+  const wctx = wisp.ctx;
+  wctx.clearRect(0, 0, 256, 256);
+  const puffs = [
+    [128, 128, 108, 0.52],
+    [82, 136, 74, 0.42],
+    [176, 132, 76, 0.42],
+    [118, 92, 68, 0.38],
+    [152, 158, 66, 0.36]
+  ];
+  puffs.forEach(([px, py, pr, alpha]) => {
+    const g = wctx.createRadialGradient(px, py, pr * 0.08, px, py, pr);
+    g.addColorStop(0, `rgba(255, 255, 255, ${alpha})`);
+    g.addColorStop(0.55, `rgba(241, 248, 255, ${alpha * 0.55})`);
+    g.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    wctx.fillStyle = g;
+    wctx.beginPath();
+    wctx.arc(px, py, pr, 0, Math.PI * 2);
+    wctx.fill();
+  });
+  const wispTex = new THREE.CanvasTexture(wisp.canvas);
+  wispTex.colorSpace = THREE.SRGBColorSpace;
+
+  // 2. Soft dark ground cloud shadow texture
+  const shad = makeCanvas(256, 256);
+  const sctx = shad.ctx;
+  sctx.clearRect(0, 0, 256, 256);
+  const sg = sctx.createRadialGradient(128, 128, 18, 128, 128, 120);
+  sg.addColorStop(0, 'rgba(15, 28, 46, 0.38)');
+  sg.addColorStop(0.58, 'rgba(15, 28, 46, 0.18)');
+  sg.addColorStop(1, 'rgba(15, 28, 46, 0)');
+  sctx.fillStyle = sg;
+  sctx.fillRect(0, 0, 256, 256);
+  const shadowTex = new THREE.CanvasTexture(shad.canvas);
+
+  return { wispTex, shadowTex };
+}
+
+/**
+ * Procedural PBR Bump & Roughness Map Generators for Grass, Concrete, Crate, Container & Asphalt
+ */
+export function createSurfaceDetailMaps(kind = 'grass', repeat = 1) {
+  const size = 256;
+  const bump = makeCanvas(size, size);
+  const rough = makeCanvas(size, size);
+  const bctx = bump.ctx;
+  const rctx = rough.ctx;
+
+  if (kind === 'container') {
+    // Deep corrugated steel vertical ribs + metallic/weathered roughness bands!
+    bctx.fillStyle = '#555555';
+    bctx.fillRect(0, 0, size, size);
+    rctx.fillStyle = '#8a8a8a';
+    rctx.fillRect(0, 0, size, size);
+    for (let x = 0; x < size; x += 20) {
+      bctx.fillStyle = '#e8e8e8';
+      bctx.fillRect(x + 2, 12, 8, size - 24);
+      bctx.fillStyle = '#242424';
+      bctx.fillRect(x + 12, 12, 6, size - 24);
+      // Raised ribs catch subtle specular light (lower roughness), troughs stay rougher
+      rctx.fillStyle = '#5a5a5a';
+      rctx.fillRect(x + 2, 12, 8, size - 24);
+      rctx.fillStyle = '#b4b4b4';
+      rctx.fillRect(x + 12, 12, 6, size - 24);
+    }
+    bctx.strokeStyle = '#ffffff';
+    bctx.lineWidth = 10;
+    bctx.strokeRect(5, 5, size - 10, size - 10);
+  } else if (kind === 'crate') {
+    // Timber planks, X-brace relief, outer trim & shiny low-roughness brass rivets!
+    bctx.fillStyle = '#909090';
+    bctx.fillRect(0, 0, size, size);
+    rctx.fillStyle = '#cfcfcf';
+    rctx.fillRect(0, 0, size, size);
+    bctx.strokeStyle = '#202020';
+    bctx.lineWidth = 4;
+    for (let y = 32; y < size; y += 32) {
+      bctx.beginPath(); bctx.moveTo(0, y); bctx.lineTo(size, y); bctx.stroke();
+    }
+    bctx.strokeStyle = '#e5e5e5';
+    bctx.lineWidth = 22;
+    bctx.beginPath();
+    bctx.moveTo(18, 18); bctx.lineTo(size - 18, size - 18);
+    bctx.moveTo(size - 18, 18); bctx.lineTo(18, size - 18);
+    bctx.stroke();
+    bctx.strokeRect(12, 12, size - 24, size - 24);
+    // Shiny brass corner rivets (dark in roughnessMap = glossy!)
+    [[22, 22], [size - 22, 22], [22, size - 22], [size - 22, size - 22]].forEach(([rx, ry]) => {
+      bctx.fillStyle = '#ffffff';
+      bctx.beginPath(); bctx.arc(rx, ry, 7, 0, Math.PI * 2); bctx.fill();
+      rctx.fillStyle = '#383838';
+      rctx.beginPath(); rctx.arc(rx, ry, 7, 0, Math.PI * 2); rctx.fill();
+    });
+  } else if (kind === 'concrete') {
+    // Architectural masonry block seams + tactile stone grain
+    bctx.fillStyle = '#a8a8a8';
+    bctx.fillRect(0, 0, size, size);
+    rctx.fillStyle = '#d8d8d8';
+    rctx.fillRect(0, 0, size, size);
+    const brickH = 42;
+    const brickW = 84;
+    for (let row = 0; row < 7; row++) {
+      const y = row * brickH;
+      const offset = (row % 2) * (brickW / 2);
+      for (let col = -1; col < 5; col++) {
+        const x = col * brickW + offset;
+        bctx.strokeStyle = '#2d2d2d';
+        bctx.lineWidth = 4;
+        bctx.strokeRect(x + 2, y + 2, brickW - 4, brickH - 4);
+      }
+    }
+    for (let i = 0; i < 420; i++) {
+      const v = 90 + (i * 31) % 80;
+      bctx.fillStyle = `rgb(${v},${v},${v})`;
+      bctx.fillRect((i * 47) % size, (i * 89) % size, 3, 3);
+      rctx.fillStyle = `rgb(${180 + (i % 65)},${180 + (i % 65)},${180 + (i % 65)})`;
+      rctx.fillRect((i * 59) % size, (i * 73) % size, 4, 4);
+    }
+  } else if (kind === 'asphalt') {
+    // Coarse gravel tarmac aggregate bump & worn wheel-track roughness
+    bctx.fillStyle = '#7c7c7c';
+    bctx.fillRect(0, 0, size, size);
+    rctx.fillStyle = '#c4c4c4';
+    rctx.fillRect(0, 0, size, size);
+    for (let i = 0; i < 900; i++) {
+      const v = 50 + (i * 43) % 145;
+      bctx.fillStyle = `rgb(${v},${v},${v})`;
+      bctx.fillRect((i * 37) % size, (i * 83) % size, 2, 2);
+      const rv = 155 + (i * 29) % 85;
+      rctx.fillStyle = `rgb(${rv},${rv},${rv})`;
+      rctx.fillRect((i * 61) % size, (i * 97) % size, 3, 3);
+    }
+  } else {
+    // Organic Grass / Terrain micro-tufts & subtle soil roughness variation
+    bctx.fillStyle = '#808080';
+    bctx.fillRect(0, 0, size, size);
+    rctx.fillStyle = '#dcdcdc';
+    rctx.fillRect(0, 0, size, size);
+    for (let i = 0; i < 520; i++) {
+      const v = 70 + (i * 41) % 115;
+      bctx.fillStyle = `rgb(${v},${v},${v})`;
+      bctx.fillRect((i * 53) % size, (i * 79) % size, 3, 5);
+      const rv = 190 + (i * 19) % 58;
+      rctx.fillStyle = `rgb(${rv},${rv},${rv})`;
+      rctx.fillRect((i * 67) % size, (i * 43) % size, 6, 6);
+    }
+  }
+
+  const bumpMap = new THREE.CanvasTexture(bump.canvas);
+  const roughnessMap = new THREE.CanvasTexture(rough.canvas);
+  [bumpMap, roughnessMap].forEach(t => {
+    t.wrapS = THREE.RepeatWrapping;
+    t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(repeat, repeat);
+  });
+  return { bumpMap, roughnessMap };
 }
 
 // Universal canvas helper
@@ -392,34 +609,30 @@ export function createSharedAssetLibrary() {
     medCrossV: new THREE.BoxGeometry(3.0, 10, 16.5)
   };
 
-  // Cache crisp HIGH-CONTRAST 320x64 label SpriteMaterials (stays razor-sharp even when zoomed out 8x!)
-  const labelCache = new Map();
-  const getLootLabelMaterial = (labelText, accentCss) => {
+  // Cache crisp compact 256x54 label CanvasTextures (each loot sprite gets its own opacity-fadeable material!)
+  const labelTexCache = new Map();
+  const getLootLabelTexture = (labelText, accentCss) => {
     const key = `${labelText}|${accentCss}`;
-    if (labelCache.has(key)) return labelCache.get(key);
+    if (labelTexCache.has(key)) return labelTexCache.get(key);
 
-    const canvas = document.createElement('canvas');
-    canvas.width = 320;
-    canvas.height = 64;
-    const lctx = canvas.getContext('2d');
-    lctx.fillStyle = 'rgba(10, 16, 30, 0.92)';
-    drawRoundedRectPath(lctx, 8, 6, 304, 52, 18);
-    lctx.fill();
-    lctx.strokeStyle = accentCss;
-    lctx.lineWidth = 5;
-    lctx.stroke();
+    const { canvas, ctx } = makeCanvas(256, 54);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+    drawRoundedRectPath(ctx, 6, 6, 244, 42, 14);
+    ctx.fill();
+    ctx.strokeStyle = accentCss;
+    ctx.lineWidth = 3.5;
+    ctx.stroke();
 
-    lctx.font = '900 25px Inter, system-ui, sans-serif';
-    lctx.fillStyle = '#ffffff';
-    lctx.textAlign = 'center';
-    lctx.textBaseline = 'middle';
-    lctx.fillText((labelText || 'Eşya').slice(0, 19), 160, 33);
+    ctx.font = '800 20px Inter, system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(labelText.slice(0, 18), 128, 28);
 
     const tex = new THREE.CanvasTexture(canvas);
     tex.colorSpace = THREE.SRGBColorSpace;
-    const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: true, depthWrite: false });
-    labelCache.set(key, { mat, tex });
-    return { mat, tex };
+    labelTexCache.set(key, tex);
+    return tex;
   };
 
   const buildWeaponMesh = (weaponId, castShadow = true) => {
@@ -698,24 +911,29 @@ export function createSharedAssetLibrary() {
     }
 
     const displayLabel = item.icon ? `${item.icon} ${item.name || item.itemKey}` : (item.name || item.itemKey || 'Eşya');
-    const { mat: labelMat } = getLootLabelMaterial(displayLabel, accentCss);
+    const labelTex = getLootLabelTexture(displayLabel, accentCss);
+    const labelMat = new THREE.SpriteMaterial({
+      map: labelTex,
+      transparent: true,
+      opacity: 0,
+      depthTest: false,
+      depthWrite: false
+    });
     const labelSprite = new THREE.Sprite(labelMat);
-    labelSprite.scale.set(78, 16, 1);
-    labelSprite.position.set(0, 36, 0);
-    labelSprite.renderOrder = 5;
+    labelSprite.scale.set(44, 9.5, 1);
+    labelSprite.position.set(0, 32, 0);
+    labelSprite.visible = false;
+    labelSprite.renderOrder = 8;
     group.add(labelSprite);
 
-    return { group, propPivot, labelSprite };
+    return { group, propPivot, labelSprite, labelMat };
   };
 
   const dispose = () => {
     Object.values(mats).forEach(m => m.dispose());
     Object.values(geos).forEach(g => g.dispose());
-    labelCache.forEach(({ mat, tex }) => {
-      mat.dispose();
-      tex.dispose();
-    });
-    labelCache.clear();
+    labelTexCache.forEach((tex) => tex.dispose());
+    labelTexCache.clear();
   };
 
   return { buildWeaponMesh, createLootMesh, dispose };
