@@ -59,6 +59,8 @@ export function getSurvivalThemePalette(themeId) {
       moteOpacity: 0.68,
       moteSize: 5.0,
       moteFall: false,
+      tuftHex: 0x8d7b46,
+      pebbleHex: 0x8e5c38,
       minimapBg: '#b8763e',
       minimapRoadCobble: '#d4b48c',
       minimapRoadDirt: '#9a5b2c',
@@ -128,6 +130,8 @@ export function getSurvivalThemePalette(themeId) {
       moteOpacity: 0.85,
       moteSize: 5.5,
       moteFall: true, // Gently falling snowflakes!
+      tuftHex: 0xa7c0d0,
+      pebbleHex: 0x7b92a6,
       minimapBg: '#2c3d4f',
       minimapRoadCobble: '#94a3b8',
       minimapRoadDirt: '#64748b',
@@ -187,27 +191,33 @@ export function getSurvivalThemePalette(themeId) {
       moteOpacity: 0.55,
       moteSize: 4.5,
       moteFall: false,
+      tuftHex: 0x5c7c3d,
+      pebbleHex: 0x767c74,
       minimapBg: '#52653a',
       minimapRoadCobble: '#a8a29e',
       minimapRoadDirt: '#a4885e',
       minimapWater: '#3b8291',
       createGroundTex: () => makeGroundCanvasTexture((ctx, w, h) => {
-        ctx.fillStyle = '#7e9356';
+        // Multi-tone organic tactical meadow noise (replaces flat uniform checker!)
+        ctx.fillStyle = '#6f8549';
         ctx.fillRect(0, 0, w, h);
-        // Subtle low-poly military meadow grid facets matching Reference Image 1!
-        const step = 32;
-        for (let y = 0; y < h; y += step) {
-          for (let x = 0; x < w; x += step) {
-            const shade = ((x + y) / step) % 2 === 0 ? 'rgba(148, 170, 96, 0.22)' : 'rgba(92, 114, 58, 0.16)';
-            ctx.fillStyle = shade;
-            ctx.fillRect(x, y, step, step);
-          }
-        }
-        for (let i = 0; i < 28; i++) {
-          ctx.fillStyle = 'rgba(174, 152, 102, 0.16)';
+        for (let i = 0; i < 160; i++) {
+          const x = (i * 59) % w;
+          const y = (i * 83) % h;
+          const r = 8 + (i % 22);
+          ctx.fillStyle = i % 3 === 0
+            ? 'rgba(132, 158, 82, 0.28)'
+            : i % 3 === 1
+            ? 'rgba(72, 94, 46, 0.24)'
+            : 'rgba(156, 140, 88, 0.16)';
           ctx.beginPath();
-          ctx.arc((i * 73) % w, (i * 41) % h, 14, 0, Math.PI * 2);
+          ctx.arc(x, y, r, 0, Math.PI * 2);
           ctx.fill();
+        }
+        // Fine grass blade texture flecks
+        for (let i = 0; i < 480; i++) {
+          ctx.fillStyle = i % 2 === 0 ? 'rgba(158, 186, 98, 0.30)' : 'rgba(52, 74, 34, 0.24)';
+          ctx.fillRect((i * 37) % w, (i * 71) % h, 2, 4);
         }
       }, 24)
     };
@@ -249,6 +259,8 @@ export function getSurvivalThemePalette(themeId) {
     moteOpacity: 0.55,
     moteSize: 4.5,
     moteFall: false,
+    tuftHex: 0x3ba849,
+    pebbleHex: 0x8e9baa,
     minimapBg: '#1f4224',
     minimapRoadCobble: '#94a3b8',
     minimapRoadDirt: '#a16207',

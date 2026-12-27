@@ -1,6 +1,10 @@
 import React, { useRef, useEffect, useState } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import {
   createGrassTexture,
   createConcreteTexture,
@@ -260,6 +264,32 @@ function Survival3DCanvas({
     pmremGenerator.dispose();
     roomEnv.dispose();
 
+    // EffectComposer + Selective UnrealBloomPass (threshold = 0.98 so ONLY energy fields, loot glows, muzzle flashes & bullet tracers bloom!)
+    let composer = null;
+    let bloomPass = null;
+    let composerRT = null;
+    try {
+      composerRT = new THREE.WebGLRenderTarget(initW, initH, {
+        type: THREE.HalfFloatType,
+        samples: 0
+      });
+      composer = new EffectComposer(renderer, composerRT);
+      composer.setPixelRatio(preset.dpr);
+      composer.setSize(initW, initH);
+      composer.addPass(new RenderPass(scene, camera));
+      bloomPass = new UnrealBloomPass(
+        new THREE.Vector2(initW, initH),
+        0.36, // subtle tasteful glow strength
+        0.34, // tight clean halo radius
+        0.98  // high HDR threshold -> terrain/snow/buildings stay razor-sharp!
+      );
+      composer.addPass(bloomPass);
+      composer.addPass(new OutputPass());
+    } catch (bloomErr) {
+      console.warn('[Survival3D] Falling back to direct renderer:', bloomErr);
+      composer = null;
+    }
+
     const handleContextLost = (e) => {
       e.preventDefault();
       console.warn('[Survival3D] WebGL context lost');
@@ -304,11 +334,12 @@ function Survival3DCanvas({
     const dirtTex = createRoadTexture('dirt');
     const asphaltTex = createAsphaltTexture();
 
-    // Dedicated procedural bump + roughness maps for grass, concrete, crate, corrugated container & asphalt!
+    // Dedicated procedural bump + roughness maps for grass, concrete, crate, corrugated container, worn red barrel & cracked asphalt!
     const grassDetail = createSurfaceDetailMaps('grass', 24);
     const concreteDetail = createSurfaceDetailMaps('concrete', 1);
     const crateDetail = createSurfaceDetailMaps('crate', 1);
     const containerDetail = createSurfaceDetailMaps('container', 1);
+    const barrelDetail = createSurfaceDetailMaps('barrel', 1);
     const asphaltDetail = createSurfaceDetailMaps('asphalt', 3);
     const microNoiseTex = getSharedMicroNoiseTexture();
     const { wispTex: cloudWispTex, shadowTex: cloudShadowTex } = createSoftCloudTextures();
@@ -368,13 +399,13 @@ function Survival3DCanvas({
     });
     const barrelMat = new THREE.MeshStandardMaterial({
       map: barrelTex,
-      bumpMap: microNoiseTex,
-      bumpScale: 0.55,
-      roughnessMap: microNoiseTex,
-      roughness: 0.48,
-      metalness: 0.36
+      bumpMap: barrelDetail.bumpMap,
+      bumpScale: 1.15,
+      roughnessMap: barrelDetail.roughnessMap,
+      roughness: 0.62,
+      metalness: 0.56
     });
-    const barrelCapMat = new THREE.MeshStandardMaterial({ color: 0x991b1b, roughnessMap: microNoiseTex, roughness: 0.5, metalness: 0.4 });
+    const barrelCapMat = new THREE.MeshStandardMaterial({ color: 0x991b1b, roughnessMap: barrelDetail.roughnessMap, roughness: 0.45, metalness: 0.58 });
     const trunkMat = new THREE.MeshStandardMaterial({
       color: themePal.trunkHex,
       bumpMap: microNoiseTex,
@@ -424,11 +455,11 @@ function Survival3DCanvas({
     });
     const cobbleMat = new THREE.MeshStandardMaterial({
       map: cobbleTex,
-      bumpMap: concreteDetail.bumpMap,
-      bumpScale: 0.75,
-      roughnessMap: concreteDetail.roughnessMap,
-      roughness: 0.88,
-      metalness: 0.04
+      bumpMap: asphaltDetail.bumpMap,
+      bumpScale: 0.95,
+      roughnessMap: asphaltDetail.roughnessMap,
+      roughness: 0.84,
+      metalness: 0.06
     });
     const dirtMat = new THREE.MeshStandardMaterial({
       map: dirtTex,
@@ -549,6 +580,24 @@ function Survival3DCanvas({
     const sharedBerryGeo = new THREE.SphereGeometry(3.2, 5, 4);
     const sharedLanternGeo = new THREE.SphereGeometry(5.5, 6, 5);
     const sharedCloudPuffGeo = new THREE.PlaneGeometry(2.15, 2.15);
+    const sharedGrassTuftGeo = createDisplacedGeometry(new THREE.ConeGeometry(4.4, 13, 4, 1), 0.14, 0.35, 1.9);
+    const sharedPebbleGeo = createDisplacedGeometry(new THREE.DodecahedronGeometry(4.2, 0), 0.18, 0.9, 3.1);
+    const grassTuftMat = new THREE.MeshStandardMaterial({
+      color: themePal.tuftHex || 0x5c7c3d,
+      bumpMap: microNoiseTex,
+      bumpScale: 0.4,
+      roughness: 0.88,
+      metalness: 0.02,
+      flatShading: true
+    });
+    const pebbleMat = new THREE.MeshStandardMaterial({
+      color: themePal.pebbleHex || 0x767c74,
+      bumpMap: concreteDetail.bumpMap,
+      bumpScale: 0.6,
+      roughness: 0.92,
+      metalness: 0.04,
+      flatShading: true
+    });
 
     const crateGeo = new THREE.BoxGeometry(1, 1, 1);
     const barrelGeo = new THREE.CylinderGeometry(19, 19, 44, 12);
@@ -592,17 +641,17 @@ function Survival3DCanvas({
     const smokeCloudMap = new Map();
     const shellMap = new Map();
 
-    // Bullet Pool: Glowing Tapered 3D Tracer Bolts (Bright core tip + translucent energy streak!)
+    // Bullet Pool: HDR Selective-Bloom Glowing Tapered 3D Tracer Bolts!
     const BULLET_POOL_SIZE = 120;
     const bulletCoreGeo = new THREE.BoxGeometry(14, 3.8, 3.8);
     const bulletTailGeo = new THREE.BoxGeometry(34, 2.2, 2.2);
     const bulletPool = [];
     for (let i = 0; i < BULLET_POOL_SIZE; i++) {
       const grp = new THREE.Group();
-      const coreMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+      const coreMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffffff).multiplyScalar(1.9), toneMapped: false });
       const coreMesh = new THREE.Mesh(bulletCoreGeo, coreMat);
       coreMesh.position.x = 6;
-      const tailMat = new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.72, depthWrite: false });
+      const tailMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xfef08a).multiplyScalar(1.55), toneMapped: false, transparent: true, opacity: 0.78, depthWrite: false });
       const tailMesh = new THREE.Mesh(bulletTailGeo, tailMat);
       tailMesh.position.x = -14;
       grp.add(coreMesh, tailMesh);
@@ -625,7 +674,7 @@ function Survival3DCanvas({
     const fireballGeo = new THREE.SphereGeometry(1, 12, 10);
     const fireballPool = [];
     for (let i = 0; i < 8; i++) {
-      const mat = new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.85 });
+      const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xf97316).multiplyScalar(1.7), toneMapped: false, transparent: true, opacity: 0.88 });
       const mesh = new THREE.Mesh(fireballGeo, mat);
       mesh.visible = false;
       dynamicGroup.add(mesh);
@@ -634,7 +683,7 @@ function Survival3DCanvas({
     const shockGeo = new THREE.RingGeometry(0.76, 1.0, 28);
     const shockPool = [];
     for (let i = 0; i < 10; i++) {
-      const mat = new THREE.MeshBasicMaterial({ color: 0xfef08a, side: THREE.DoubleSide, transparent: true, opacity: 0.9, depthWrite: false });
+      const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xfef08a).multiplyScalar(1.55), toneMapped: false, side: THREE.DoubleSide, transparent: true, opacity: 0.9, depthWrite: false });
       const mesh = new THREE.Mesh(shockGeo, mat);
       mesh.rotation.x = -Math.PI / 2;
       mesh.visible = false;
@@ -783,7 +832,7 @@ function Survival3DCanvas({
     const spawnShockwave = (wx, wz, radius, colorHex = 0xfef08a) => {
       const sw = shockPool.find(s => !s.active) || shockPool[0];
       sw.active = true;
-      sw.mat.color.setHex(colorHex);
+      sw.mat.color.setHex(colorHex).multiplyScalar(1.55);
       sw.mat.opacity = 0.92;
       sw.mesh.position.set(wx, 3.2, wz);
       sw.mesh.scale.set(1, 1, 1);
@@ -796,7 +845,7 @@ function Survival3DCanvas({
     const spawnExplosion3D = (wx, wz, radius = 140) => {
       const fb = fireballPool.find(f => !f.active) || fireballPool[0];
       fb.active = true;
-      fb.mat.color.setHex(0xf97316);
+      fb.mat.color.setHex(0xf97316).multiplyScalar(1.75);
       fb.mat.opacity = 0.88;
       fb.mesh.position.set(wx, 18, wz);
       fb.mesh.scale.set(1, 1, 1);
@@ -821,8 +870,8 @@ function Survival3DCanvas({
       flashLight.intensity = 7.0;
     };
 
-    // ==================== 5. RED/FROST ZONE, BOMBARDMENT & GRENADE AIM PREVIEW (LOW OVERDRAW!) ====================
-    const zoneOuterGroundMat = new THREE.MeshBasicMaterial({ color: themePal.zoneGroundHex, transparent: true, opacity: 0.34, side: THREE.DoubleSide, depthWrite: false });
+    // ==================== 5. HDR SELECTIVE-BLOOM ENERGY ZONE, BOMBARDMENT & GRENADE AIM PREVIEW ====================
+    const zoneOuterGroundMat = new THREE.MeshBasicMaterial({ color: themePal.zoneGroundHex, transparent: true, opacity: 0.30, side: THREE.DoubleSide, depthWrite: false });
     const zoneOuterGroundMesh = new THREE.Mesh(new THREE.RingGeometry(1.0, 35.0, 48), zoneOuterGroundMat);
     zoneOuterGroundMesh.rotation.x = -Math.PI / 2;
     zoneOuterGroundMesh.position.y = 2.4;
@@ -830,15 +879,28 @@ function Survival3DCanvas({
     zoneOuterGroundMesh.visible = false;
     scene.add(zoneOuterGroundMesh);
 
-    const zoneWallMat = new THREE.MeshBasicMaterial({ color: themePal.zoneWallHex, transparent: true, opacity: 0.25, side: THREE.DoubleSide, depthWrite: false });
+    const zoneWallMat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color(themePal.zoneWallHex).multiplyScalar(1.55),
+      toneMapped: false,
+      transparent: true,
+      opacity: 0.32,
+      side: THREE.DoubleSide,
+      depthWrite: false
+    });
     const zoneWallMesh = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 180, 48, 1, true), zoneWallMat);
     zoneWallMesh.position.y = 90;
     zoneWallMesh.visible = false;
     scene.add(zoneWallMesh);
 
     const zoneEdgeRing = new THREE.Mesh(
-      new THREE.RingGeometry(0.991, 1.002, 48),
-      new THREE.MeshBasicMaterial({ color: themePal.zoneEdgeHex, side: THREE.DoubleSide, transparent: true, opacity: 0.92 })
+      new THREE.RingGeometry(0.990, 1.003, 64),
+      new THREE.MeshBasicMaterial({
+        color: new THREE.Color(themePal.zoneEdgeHex).multiplyScalar(1.65),
+        toneMapped: false,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.95
+      })
     );
     zoneEdgeRing.rotation.x = -Math.PI / 2;
     zoneEdgeRing.position.y = 2.6;
@@ -1315,6 +1377,75 @@ function Survival3DCanvas({
         staticWorldGroup.add(bushInst, berryInst);
       }
 
+      // INSTANCED GROUND DETAIL SCATTER: ~650 Grass Tufts + ~450 Pebbles in ONLY 2 Draw Calls!
+      const isClearForGroundDetail = (gx, gz) => {
+        for (let i = 0; i < (st.ponds || []).length; i++) {
+          const pd = st.ponds[i];
+          if ((gx - pd.x) ** 2 + (gz - pd.y) ** 2 < (pd.radius + 26) ** 2) return false;
+        }
+        for (let i = 0; i < (st.rivers || []).length; i++) {
+          const rv = st.rivers[i];
+          if (gx >= rv.x - 20 && gx <= rv.x + rv.w + 20 && gz >= rv.y && gz <= rv.y + rv.h) return false;
+        }
+        for (let i = 0; i < (st.roads || []).length; i++) {
+          const rd = st.roads[i];
+          if (gx >= rd.x - 10 && gx <= rd.x + rd.w + 10 && gz >= rd.y - 10 && gz <= rd.y + rd.h + 10) return false;
+        }
+        for (let i = 0; i < houseTops.length; i++) {
+          const ht = houseTops[i];
+          if (gx >= ht.x - 10 && gx <= ht.x + ht.w + 10 && gz >= ht.y - 10 && gz <= ht.y + ht.w + 10) return false;
+        }
+        return true;
+      };
+
+      let detSeed = 4219;
+      const nextRand = () => {
+        detSeed = (detSeed * 16807) % 2147483647;
+        return (detSeed - 1) / 2147483646;
+      };
+
+      const tuftCoords = [];
+      for (let i = 0; i < 820 && tuftCoords.length < 650; i++) {
+        const gx = 160 + nextRand() * (mapSize - 320);
+        const gz = 160 + nextRand() * (mapSize - 320);
+        if (isClearForGroundDetail(gx, gz)) {
+          tuftCoords.push({ x: gx, z: gz, s: 0.72 + nextRand() * 0.78, rot: nextRand() * Math.PI * 2 });
+        }
+      }
+      if (tuftCoords.length > 0) {
+        const tuftInst = new THREE.InstancedMesh(sharedGrassTuftGeo, grassTuftMat, tuftCoords.length);
+        tuftInst.receiveShadow = true;
+        tuftCoords.forEach((tc, i) => {
+          dummy.position.set(tc.x, 4.5 * tc.s, tc.z);
+          dummy.rotation.set((nextRand() - 0.5) * 0.25, tc.rot, (nextRand() - 0.5) * 0.25);
+          dummy.scale.set(tc.s, tc.s * 0.9, tc.s);
+          dummy.updateMatrix();
+          tuftInst.setMatrixAt(i, dummy.matrix);
+        });
+        staticWorldGroup.add(tuftInst);
+      }
+
+      const pebbleCoords = [];
+      for (let i = 0; i < 620 && pebbleCoords.length < 450; i++) {
+        const px = 140 + nextRand() * (mapSize - 280);
+        const pz = 140 + nextRand() * (mapSize - 280);
+        if (isClearForGroundDetail(px, pz)) {
+          pebbleCoords.push({ x: px, z: pz, sx: 0.65 + nextRand() * 1.15, sz: 0.65 + nextRand() * 1.05, rot: nextRand() * Math.PI * 2 });
+        }
+      }
+      if (pebbleCoords.length > 0) {
+        const pebbleInst = new THREE.InstancedMesh(sharedPebbleGeo, pebbleMat, pebbleCoords.length);
+        pebbleInst.receiveShadow = true;
+        pebbleCoords.forEach((pc, i) => {
+          dummy.position.set(pc.x, 1.4, pc.z);
+          dummy.rotation.set(nextRand() * 0.6, pc.rot, nextRand() * 0.6);
+          dummy.scale.set(pc.sx, 0.42, pc.sz);
+          dummy.updateMatrix();
+          pebbleInst.setMatrixAt(i, dummy.matrix);
+        });
+        staticWorldGroup.add(pebbleInst);
+      }
+
       // Themed Ponds / Oasis / Frozen Glacial Lakes
       (st.ponds || []).forEach(pond => {
         const shore = new THREE.Mesh(
@@ -1490,6 +1621,8 @@ function Survival3DCanvas({
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
+      if (composer) composer.setSize(w, h);
+      if (bloomPass) bloomPass.setSize(w, h);
     };
 
     window.addEventListener('mousemove', handleMouseMove);
@@ -2640,10 +2773,10 @@ function Survival3DCanvas({
 
             if (wantRocket) {
               slot.coreMesh.scale.set(1.25, 1.25, 1.25);
-              slot.coreMat.color.setHex(0xf97316);
+              slot.coreMat.color.setHex(0xf97316).multiplyScalar(1.9);
               slot.tailMesh.scale.set(1.65, 1.8, 1.8);
               slot.tailMesh.position.x = -22;
-              slot.tailMat.color.setHex(0xfacc15);
+              slot.tailMat.color.setHex(0xfacc15).multiplyScalar(1.75);
               slot.tailMat.opacity = 0.92;
               if (Math.random() < 0.58) {
                 spawnSmokePuff(b.x, 24, b.y, 0xe2e8f0, 1.2, 0.45);
@@ -2654,11 +2787,11 @@ function Survival3DCanvas({
               const tailLen = isSniper ? 2.35 : isShotgun ? 0.55 : b.weaponId === 'm9' ? 0.78 : 1.15;
               const coreScale = isSniper ? 1.25 : isShotgun ? 0.9 : 1.0;
               slot.coreMesh.scale.set(coreScale, coreScale, coreScale);
-              slot.coreMat.color.setHex(b.hasRicocheted ? 0xffffff : 0xfef9c3);
+              slot.coreMat.color.setHex(b.hasRicocheted ? 0xffffff : 0xfef9c3).multiplyScalar(1.85);
               slot.tailMesh.scale.set(tailLen, isSniper ? 1.35 : 1.0, isSniper ? 1.35 : 1.0);
               slot.tailMesh.position.x = -14 * tailLen;
-              slot.tailMat.color.set(b.hasRicocheted ? '#38bdf8' : (b.color || '#f59e0b'));
-              slot.tailMat.opacity = isSniper ? 0.85 : 0.72;
+              slot.tailMat.color.set(b.hasRicocheted ? '#38bdf8' : (b.color || '#f59e0b')).multiplyScalar(1.55);
+              slot.tailMat.opacity = isSniper ? 0.88 : 0.76;
             }
           } else {
             slot.mesh.visible = false;
@@ -2943,7 +3076,11 @@ function Survival3DCanvas({
           drawMinimap(curState, myPlayer, localPredicted.x, localPredicted.y);
         }
 
-        renderer.render(scene, camera);
+        if (composer) {
+          composer.render();
+        } else {
+          renderer.render(scene, camera);
+        }
         window.__survival3dPerf = {
           calls: renderer.info.render.calls,
           triangles: renderer.info.render.triangles,
@@ -2977,10 +3114,12 @@ function Survival3DCanvas({
       disposeLandmarks3D(landmarkAnimHandles);
       assetLib.dispose();
       envRenderTarget.dispose();
+      if (composer) composer.dispose();
+      if (composerRT) composerRT.dispose();
       [grassTex, concreteTex, crateTex, barrelTex, floorTex, cobbleTex, dirtTex, asphaltTex, cloudWispTex, cloudShadowTex].forEach(t => t.dispose());
-      [grassDetail, concreteDetail, crateDetail, containerDetail, asphaltDetail].forEach(d => { d.bumpMap.dispose(); d.roughnessMap.dispose(); });
-      [crateMatFull, crateMatDamaged, crateMatCritical, cloudWispMat, cloudSelfInsideWispMat, cloudGroundShadowMat, smokeCoreMat, smokeSelfInsideMat, moteMat, birdMat, snowCapMat, containerFrameMat].forEach(m => m.dispose());
-      [moteGeo, wingGeo, plankGeo, craterGeo, bulletCoreGeo, bulletTailGeo, sharedPineConeGeo, sharedCactusGeo].forEach(g => g.dispose());
+      [grassDetail, concreteDetail, crateDetail, containerDetail, barrelDetail, asphaltDetail].forEach(d => { d.bumpMap.dispose(); d.roughnessMap.dispose(); });
+      [crateMatFull, crateMatDamaged, crateMatCritical, cloudWispMat, cloudSelfInsideWispMat, cloudGroundShadowMat, smokeCoreMat, smokeSelfInsideMat, moteMat, birdMat, snowCapMat, containerFrameMat, grassTuftMat, pebbleMat].forEach(m => m.dispose());
+      [moteGeo, wingGeo, plankGeo, craterGeo, bulletCoreGeo, bulletTailGeo, sharedPineConeGeo, sharedCactusGeo, sharedGrassTuftGeo, sharedPebbleGeo].forEach(g => g.dispose());
       treeCanopyMats.forEach(m => m.dispose());
       renderer.dispose();
       if (renderer.domElement.parentNode === container) {

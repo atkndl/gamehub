@@ -190,20 +190,57 @@ export function createSurfaceDetailMaps(kind = 'grass', repeat = 1) {
       rctx.fillStyle = `rgb(${180 + (i % 65)},${180 + (i % 65)},${180 + (i % 65)})`;
       rctx.fillRect((i * 59) % size, (i * 73) % size, 4, 4);
     }
+  } else if (kind === 'barrel') {
+    // Pressed steel barrel ribs + chipped paint metallic wear patches (bare steel = glossy!)
+    bctx.fillStyle = '#808080';
+    bctx.fillRect(0, 0, size, size);
+    rctx.fillStyle = '#b8b8b8';
+    rctx.fillRect(0, 0, size, size);
+    // Horizontal rolling hoops
+    [44, 204].forEach(ry => {
+      bctx.fillStyle = '#f2f2f2';
+      bctx.fillRect(0, ry - 4, size, 10);
+      rctx.fillStyle = '#686868';
+      rctx.fillRect(0, ry - 4, size, 10);
+    });
+    // Scratched metallic wear spots (bright specular steel in roughnessMap!)
+    for (let i = 0; i < 85; i++) {
+      const sx = (i * 47) % size;
+      const sy = (i * 73) % size;
+      const sw = 4 + (i % 12);
+      const sh = 2 + (i % 4);
+      bctx.fillStyle = '#383838';
+      bctx.fillRect(sx, sy, sw, sh);
+      rctx.fillStyle = '#303030';
+      rctx.fillRect(sx, sy, sw, sh);
+    }
   } else if (kind === 'asphalt') {
-    // Coarse gravel tarmac aggregate bump & worn wheel-track roughness
-    bctx.fillStyle = '#7c7c7c';
+    // Coarse gravel tarmac aggregate bump + jagged road cracks & worn wheel-track roughness
+    bctx.fillStyle = '#868686';
     bctx.fillRect(0, 0, size, size);
     rctx.fillStyle = '#c4c4c4';
     rctx.fillRect(0, 0, size, size);
-    for (let i = 0; i < 900; i++) {
+    for (let i = 0; i < 950; i++) {
       const v = 50 + (i * 43) % 145;
       bctx.fillStyle = `rgb(${v},${v},${v})`;
       bctx.fillRect((i * 37) % size, (i * 83) % size, 2, 2);
-      const rv = 155 + (i * 29) % 85;
+      const rv = 150 + (i * 29) % 90;
       rctx.fillStyle = `rgb(${rv},${rv},${rv})`;
       rctx.fillRect((i * 61) % size, (i * 97) % size, 3, 3);
     }
+    // Deep recessed asphalt fissure cracks
+    bctx.strokeStyle = '#181818';
+    bctx.lineWidth = 2.5;
+    rctx.strokeStyle = '#ececec';
+    rctx.lineWidth = 3;
+    [[24, 18, 68, 72, 114, 96, 152, 158], [186, 32, 162, 92, 204, 146, 226, 212], [44, 174, 92, 198, 134, 238, 168, 248]].forEach(pts => {
+      [bctx, rctx].forEach(c => {
+        c.beginPath();
+        c.moveTo(pts[0], pts[1]);
+        for (let k = 2; k < pts.length; k += 2) c.lineTo(pts[k], pts[k + 1]);
+        c.stroke();
+      });
+    });
   } else {
     // Organic Grass / Terrain micro-tufts & subtle soil roughness variation
     bctx.fillStyle = '#808080';
@@ -448,12 +485,17 @@ export function createBarrelTexture() {
   canvas.height = size;
   const ctx = canvas.getContext('2d');
 
-  ctx.fillStyle = '#ef4444';
+  // Rich industrial crimson enamel paint base with subtle vertical weathering
+  const baseGrad = ctx.createLinearGradient(0, 0, 0, size);
+  baseGrad.addColorStop(0, '#c82323');
+  baseGrad.addColorStop(0.5, '#dc2626');
+  baseGrad.addColorStop(1, '#991b1b');
+  ctx.fillStyle = baseGrad;
   ctx.fillRect(0, 0, size, size);
 
-  ctx.fillStyle = '#fde047';
+  // Hazard yellow-black warning belt
+  ctx.fillStyle = '#eab308';
   ctx.fillRect(0, 92, size, 72);
-
   ctx.fillStyle = '#1e293b';
   for (let x = -64; x < size + 64; x += 36) {
     ctx.beginPath();
@@ -465,9 +507,27 @@ export function createBarrelTexture() {
     ctx.fill();
   }
 
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
-  ctx.fillRect(0, 42, size, 8);
-  ctx.fillRect(0, 202, size, 8);
+  // Pressed metal rolling hoops with metallic rim wear
+  [42, 202].forEach(ry => {
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
+    ctx.fillRect(0, ry, size, 6);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.35)';
+    ctx.fillRect(0, ry + 6, size, 4);
+  });
+
+  // Metallic edge chipping, brushed steel scratches & subtle rust scuffs!
+  for (let i = 0; i < 95; i++) {
+    const sx = (i * 47) % size;
+    const sy = (i * 73) % size;
+    const sw = 4 + (i % 13);
+    const sh = 2 + (i % 4);
+    ctx.fillStyle = i % 3 === 0 ? 'rgba(203, 213, 225, 0.58)' : 'rgba(69, 26, 3, 0.36)';
+    ctx.fillRect(sx, sy, sw, sh);
+  }
+  // Scuffed bare-steel rim along top & bottom edges
+  ctx.fillStyle = 'rgba(203, 213, 225, 0.42)';
+  ctx.fillRect(0, 0, size, 6);
+  ctx.fillRect(0, size - 6, size, 6);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -506,30 +566,42 @@ export function createFloorTileTexture() {
 export function createRoadTexture(style = 'cobble') {
   const { canvas, ctx } = makeCanvas(256, 256);
   if (style === 'cobble') {
-    ctx.fillStyle = '#a8a29e';
+    // Weathered cracked tarmac/cobble tactical road
+    ctx.fillStyle = '#626871';
     ctx.fillRect(0, 0, 256, 256);
-    for (let r = 0; r < 8; r++) {
-      const off = (r % 2) * 20;
-      for (let c = -1; c < 8; c++) {
-        ctx.fillStyle = (r + c) % 3 === 0 ? '#d6d3d1' : (r + c) % 2 === 0 ? '#c7c2be' : '#b8b2ac';
-        drawRoundedRectPath(ctx, c * 38 + off + 2, r * 32 + 2, 34, 28, 6);
-        ctx.fill();
-      }
+    for (let i = 0; i < 720; i++) {
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(30, 41, 59, 0.24)' : 'rgba(203, 213, 225, 0.16)';
+      ctx.fillRect((i * 43) % 256, (i * 89) % 256, 3, 3);
     }
-    ctx.strokeStyle = 'rgba(254, 243, 199, 0.55)';
+    // Subtle dark asphalt cracks
+    ctx.strokeStyle = 'rgba(15, 23, 42, 0.55)';
+    ctx.lineWidth = 2.2;
+    [[26, 20, 74, 76, 108, 128, 144, 174], [198, 28, 166, 98, 212, 168, 188, 238]].forEach(pts => {
+      ctx.beginPath();
+      ctx.moveTo(pts[0], pts[1]);
+      for (let k = 2; k < pts.length; k += 2) ctx.lineTo(pts[k], pts[k + 1]);
+      ctx.stroke();
+    });
+    // Faded center road stripe
+    ctx.strokeStyle = 'rgba(254, 240, 138, 0.62)';
     ctx.lineWidth = 4;
-    ctx.setLineDash([18, 18]);
+    ctx.setLineDash([20, 18]);
     ctx.beginPath();
     ctx.moveTo(128, 0);
     ctx.lineTo(128, 256);
     ctx.stroke();
     ctx.setLineDash([]);
   } else {
-    ctx.fillStyle = '#d4a373';
+    // Multi-tone weathered dirt track with wheel ruts & small pebbles
+    ctx.fillStyle = '#b88b5a';
     ctx.fillRect(0, 0, 256, 256);
-    for (let i = 0; i < 400; i++) {
-      ctx.fillStyle = i % 2 === 0 ? 'rgba(180, 120, 70, 0.28)' : 'rgba(253, 230, 138, 0.25)';
-      ctx.fillRect((i * 53) % 256, (i * 97) % 256, 5, 3);
+    // Darker packed tire tracks
+    ctx.fillStyle = 'rgba(120, 76, 38, 0.28)';
+    ctx.fillRect(46, 0, 34, 256);
+    ctx.fillRect(176, 0, 34, 256);
+    for (let i = 0; i < 650; i++) {
+      ctx.fillStyle = i % 3 === 0 ? 'rgba(130, 82, 42, 0.30)' : i % 3 === 1 ? 'rgba(226, 190, 136, 0.28)' : 'rgba(92, 62, 34, 0.22)';
+      ctx.fillRect((i * 53) % 256, (i * 97) % 256, 4 + (i % 4), 2 + (i % 3));
     }
   }
   const tex = new THREE.CanvasTexture(canvas);
@@ -541,14 +613,23 @@ export function createRoadTexture(style = 'cobble') {
 
 export function createAsphaltTexture() {
   const { canvas, ctx } = makeCanvas(256, 256);
-  ctx.fillStyle = '#475569';
+  ctx.fillStyle = '#3f4b5b';
   ctx.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 500; i++) {
-    ctx.fillStyle = i % 2 === 0 ? 'rgba(30,41,59,0.35)' : 'rgba(148,163,184,0.22)';
+  for (let i = 0; i < 820; i++) {
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(15,23,42,0.34)' : 'rgba(148,163,184,0.20)';
     ctx.fillRect((i * 41) % 256, (i * 83) % 256, 3, 3);
   }
-  // Yellow port safety stripes on edges
-  ctx.fillStyle = '#facc15';
+  // Cracked asphalt seams
+  ctx.strokeStyle = 'rgba(10, 15, 28, 0.62)';
+  ctx.lineWidth = 2.4;
+  [[24, 18, 68, 72, 114, 96, 152, 158], [186, 32, 162, 92, 204, 146, 226, 212], [44, 174, 92, 198, 134, 238, 168, 248]].forEach(pts => {
+    ctx.beginPath();
+    ctx.moveTo(pts[0], pts[1]);
+    for (let k = 2; k < pts.length; k += 2) ctx.lineTo(pts[k], pts[k + 1]);
+    ctx.stroke();
+  });
+  // Worn yellow port safety stripes on edges
+  ctx.fillStyle = 'rgba(250, 204, 21, 0.85)';
   ctx.fillRect(0, 0, 256, 8);
   ctx.fillRect(0, 248, 256, 8);
   const tex = new THREE.CanvasTexture(canvas);
@@ -580,14 +661,15 @@ export function createSharedAssetLibrary() {
     medWhite: lambert({ color: 0xffffff }),
     medRed: new THREE.MeshBasicMaterial({ color: 0xef4444 }),
     lootDisc: new THREE.MeshBasicMaterial({ color: 0x0f172a, transparent: true, opacity: 0.62 }),
-    ringWeapon: new THREE.MeshBasicMaterial({ color: 0xfde047, side: THREE.DoubleSide, transparent: true, opacity: 0.92 }),
-    ringLegendary: new THREE.MeshBasicMaterial({ color: 0xf59e0b, side: THREE.DoubleSide, transparent: true, opacity: 0.96 }),
-    ringScope: new THREE.MeshBasicMaterial({ color: 0xc084fc, side: THREE.DoubleSide, transparent: true, opacity: 0.92 }),
-    ringArmor: new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide, transparent: true, opacity: 0.92 }),
-    ringGrenade: new THREE.MeshBasicMaterial({ color: 0xfb923c, side: THREE.DoubleSide, transparent: true, opacity: 0.92 }),
-    ringSmoke: new THREE.MeshBasicMaterial({ color: 0xe2e8f0, side: THREE.DoubleSide, transparent: true, opacity: 0.92 }),
-    ringImpulse: new THREE.MeshBasicMaterial({ color: 0x22d3ee, side: THREE.DoubleSide, transparent: true, opacity: 0.94 }),
-    ringHeal: new THREE.MeshBasicMaterial({ color: 0x34d399, side: THREE.DoubleSide, transparent: true, opacity: 0.92 }),
+    // Selective Bloom HDR Loot Glow Rings (luminance > 1.0 so ONLY loot glows, zone & tracers bloom!)
+    ringWeapon: new THREE.MeshBasicMaterial({ color: new THREE.Color(0xfde047).multiplyScalar(1.45), toneMapped: false, side: THREE.DoubleSide, transparent: true, opacity: 0.92 }),
+    ringLegendary: new THREE.MeshBasicMaterial({ color: new THREE.Color(0xf59e0b).multiplyScalar(1.75), toneMapped: false, side: THREE.DoubleSide, transparent: true, opacity: 0.96 }),
+    ringScope: new THREE.MeshBasicMaterial({ color: new THREE.Color(0xc084fc).multiplyScalar(1.5), toneMapped: false, side: THREE.DoubleSide, transparent: true, opacity: 0.92 }),
+    ringArmor: new THREE.MeshBasicMaterial({ color: new THREE.Color(0x38bdf8).multiplyScalar(1.5), toneMapped: false, side: THREE.DoubleSide, transparent: true, opacity: 0.92 }),
+    ringGrenade: new THREE.MeshBasicMaterial({ color: new THREE.Color(0xfb923c).multiplyScalar(1.5), toneMapped: false, side: THREE.DoubleSide, transparent: true, opacity: 0.92 }),
+    ringSmoke: new THREE.MeshBasicMaterial({ color: new THREE.Color(0xe2e8f0).multiplyScalar(1.3), toneMapped: false, side: THREE.DoubleSide, transparent: true, opacity: 0.92 }),
+    ringImpulse: new THREE.MeshBasicMaterial({ color: new THREE.Color(0x22d3ee).multiplyScalar(1.6), toneMapped: false, side: THREE.DoubleSide, transparent: true, opacity: 0.94 }),
+    ringHeal: new THREE.MeshBasicMaterial({ color: new THREE.Color(0x34d399).multiplyScalar(1.45), toneMapped: false, side: THREE.DoubleSide, transparent: true, opacity: 0.92 }),
     armorLvl1: lambert({ color: 0x94a3b8 }),
     armorLvl2: lambert({ color: 0x38bdf8 }),
     armorLvl3: lambert({ color: 0xfbbf24 })
@@ -1208,11 +1290,11 @@ export function createPlayerRig(player, isSelf, assetLib) {
   const muzzleFlash = new THREE.Group();
   const mfCore = new THREE.Mesh(
     new THREE.OctahedronGeometry(7.5, 0),
-    new THREE.MeshBasicMaterial({ color: 0xfef9c3 })
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(0xfef9c3).multiplyScalar(2.1), toneMapped: false })
   );
   const mfFlare = new THREE.Mesh(
     new THREE.ConeGeometry(6.5, 22, 6),
-    new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.85 })
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(0xf97316).multiplyScalar(1.9), toneMapped: false, transparent: true, opacity: 0.9 })
   );
   mfFlare.rotation.z = -Math.PI / 2;
   mfFlare.position.x = 11;
