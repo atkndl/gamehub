@@ -31,6 +31,7 @@ import {
 import { survival3DSfx } from './soundEffects';
 import { buildAllLandmarks3D, updateLandmarks3D, disposeLandmarks3D } from './landmarks3D';
 import { getSurvivalThemePalette } from './survivalThemes';
+import { createWaterShaderMaterial } from './waterShader';
 
 // Camera height & south offset per scope for smooth cinematic 3D zoom transitions
 const SCOPE_CAMERA = {
@@ -245,7 +246,7 @@ function Survival3DCanvas({
     renderer.setSize(initW, initH);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = activeThemeId === 'arctic' ? 0.96 : 1.06;
+    renderer.toneMappingExposure = activeThemeId === 'arctic' ? 0.90 : 0.96;
     renderer.shadowMap.enabled = preset.shadowsEnabled;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     // Throttled 2048x2048 PCFSoftShadowMap updates (~12-33Hz -> diorama sharpness without GPU overheating!)
@@ -263,11 +264,11 @@ function Survival3DCanvas({
     const roomEnv = new RoomEnvironment();
     const envRenderTarget = pmremGenerator.fromScene(roomEnv, 0.04);
     scene.environment = envRenderTarget.texture;
-    if ('environmentIntensity' in scene) scene.environmentIntensity = 0.52;
+    if ('environmentIntensity' in scene) scene.environmentIntensity = 0.36;
     pmremGenerator.dispose();
     roomEnv.dispose();
 
-    // EffectComposer + Selective UnrealBloomPass (threshold = 0.98 so ONLY energy fields, loot glows, muzzle flashes & bullet tracers bloom!)
+    // EffectComposer + Strict Selective UnrealBloomPass (threshold 0.92, strength 0.25, radius 0.30 -> ONLY tracers, energy zone & loot rings bloom!)
     let composer = null;
     let bloomPass = null;
     let composerRT = null;
@@ -282,9 +283,9 @@ function Survival3DCanvas({
       composer.addPass(new RenderPass(scene, camera));
       bloomPass = new UnrealBloomPass(
         new THREE.Vector2(initW, initH),
-        0.36, // subtle tasteful glow strength
-        0.34, // tight clean halo radius
-        0.98  // high HDR threshold -> terrain/snow/buildings stay razor-sharp!
+        0.25, // strength: crisp restrained glow, zero white blowout!
+        0.30, // radius: tight clean halo
+        0.92  // threshold: buildings, bridges & river edges never bloom!
       );
       composer.addPass(bloomPass);
       composer.addPass(new OutputPass());
@@ -304,10 +305,10 @@ function Survival3DCanvas({
     const assetLib = createSharedAssetLibrary();
 
     // ==================== 2. WARM SUNLIGHT, HEMISPHERE AMBIENT & 2048x2048 PCFSOFT SHADOWS ====================
-    const hemiLight = new THREE.HemisphereLight(themePal.hemiSky, themePal.hemiGround, themePal.hemiInt * 0.88);
+    const hemiLight = new THREE.HemisphereLight(themePal.hemiSky, themePal.hemiGround, themePal.hemiInt * 0.80);
     scene.add(hemiLight);
 
-    const sunLight = new THREE.DirectionalLight(themePal.sunColor, themePal.sunInt * 0.92);
+    const sunLight = new THREE.DirectionalLight(themePal.sunColor, themePal.sunInt * 0.84);
     sunLight.castShadow = preset.shadowsEnabled;
     sunLight.shadow.mapSize.width = 2048;
     sunLight.shadow.mapSize.height = 2048;
@@ -564,42 +565,73 @@ function Survival3DCanvas({
     const sharedPineConeGeo = createDisplacedGeometry(new THREE.ConeGeometry(1, 1.45, 7, 2), 0.07, 4.1, 2.3);
     const sharedCactusGeo = createDisplacedGeometry(new THREE.CapsuleGeometry(0.45, 1.9, 4, 7), 0.06, 5.0, 1.4);
 
-    // Soft translucent feathered cloud wisp + ground cloud shadow materials (replaces giant opaque white spheres!)
+    // Ultra-light translucent cloud veils (opacity: 0.14) + subtle ground shadow — zero obscuring white fog blobs!
     const cloudWispMat = new THREE.MeshBasicMaterial({
       map: cloudWispTex,
+      color: 0xdbe6f0,
       transparent: true,
-      opacity: 0.36,
+      opacity: 0.14,
       depthWrite: false,
       side: THREE.DoubleSide
     });
     const cloudSelfInsideWispMat = new THREE.MeshBasicMaterial({
       map: cloudWispTex,
+      color: 0xdbe6f0,
       transparent: true,
-      opacity: 0.16,
+      opacity: 0.07,
       depthWrite: false,
       side: THREE.DoubleSide
     });
     const cloudGroundShadowMat = new THREE.MeshBasicMaterial({
       map: cloudShadowTex,
       transparent: true,
-      opacity: 0.65,
+      opacity: 0.24,
       depthWrite: false
     });
     const smokeCoreMat = new THREE.MeshBasicMaterial({
       map: cloudWispTex,
-      color: 0xdbe4ee,
+      color: 0xcbd5e1,
       transparent: true,
-      opacity: 0.72,
+      opacity: 0.62,
       depthWrite: false,
       side: THREE.DoubleSide
     });
     const smokeSelfInsideMat = new THREE.MeshBasicMaterial({
       map: cloudWispTex,
-      color: 0xe2e8f0,
+      color: 0xd8e0e8,
       transparent: true,
-      opacity: 0.28,
+      opacity: 0.24,
       depthWrite: false,
       side: THREE.DoubleSide
+    });
+
+    // Custom GLSL Water Shaders for Ponds & Outer Ocean (shared across all ponds/ocean, 1 uniform tick per frame!)
+    const pondWaterShaderMat = createWaterShaderMaterial({
+      mode: 'pond',
+      shallowHex: themePal.waterShallowHex ?? 0x1ea8bd,
+      deepHex: themePal.waterDeepHex ?? 0x0a2947,
+      skyHex: themePal.waterSkyHex ?? 0x6296b8,
+      foamHex: 0xdfeff7,
+      flowDir: [0.35, 0.55],
+      scale: 0.028,
+      shoreWidth: 0.28
+    });
+    const oceanWaterShaderMat = createWaterShaderMaterial({
+      mode: 'ocean',
+      shallowHex: themePal.waterShallowHex ?? 0x187f9c,
+      deepHex: themePal.waterDeepHex ?? 0x08223d,
+      skyHex: themePal.waterSkyHex ?? 0x5688aa,
+      foamHex: 0xcbe3f0,
+      flowDir: [0.22, 0.35],
+      scale: 0.0085,
+      shoreWidth: 0.20
+    });
+    const pondShoreMat = new THREE.MeshStandardMaterial({
+      color: 0x665e4c,
+      bumpMap: grassDetail.bumpMap,
+      bumpScale: 0.55,
+      roughness: 0.94,
+      metalness: 0.02
     });
 
     const unitBoxGeo = new THREE.BoxGeometry(1, 1, 1);
@@ -1017,18 +1049,18 @@ function Survival3DCanvas({
       clearStaticWorld();
       const mapSize = st.mapSize || 4200;
 
-      // Themed outer ocean / desert dunes / glacial sea & shoreline rim (PBR Standard Materials!)
+      // Outer Island Ocean powered by Custom GLSL Water Shader (desert uses desert dunes sand)
       const oceanPlane = new THREE.Mesh(
         new THREE.PlaneGeometry(mapSize + 4400, mapSize + 4400),
-        new THREE.MeshStandardMaterial({
-          color: themePal.oceanHex,
-          emissive: themePal.oceanEmissive,
-          emissiveIntensity: 0.18,
-          bumpMap: microNoiseTex,
-          bumpScale: 0.45,
-          roughness: 0.28,
-          metalness: 0.22
-        })
+        activeThemeId === 'desert'
+          ? new THREE.MeshStandardMaterial({
+              color: themePal.oceanHex,
+              bumpMap: microNoiseTex,
+              bumpScale: 0.45,
+              roughness: 0.92,
+              metalness: 0.02
+            })
+          : oceanWaterShaderMat
       );
       oceanPlane.rotation.x = -Math.PI / 2;
       oceanPlane.position.set(mapSize / 2, -6, mapSize / 2);
@@ -1140,8 +1172,8 @@ function Survival3DCanvas({
         }
       });
 
-      // Iconic World Landmarks: Bosphorus Strait & Bridge, Trevi Fountain, Eiffel Tower, Pyramid, Pisa & Parthenon!
-      landmarkAnimHandles = buildAllLandmarks3D(st, staticWorldGroup);
+      // Iconic World Landmarks: Bosphorus Strait (GLSL Water Shader) & Dark Steel Bridge, Trevi Fountain, Eiffel, Pyramid, Pisa & Parthenon!
+      landmarkAnimHandles = buildAllLandmarks3D(st, staticWorldGroup, themePal);
 
       // Feature 2: Glowing Jump Pads
       (st.jumpPads || []).forEach((pad, idx) => {
@@ -1553,33 +1585,24 @@ function Survival3DCanvas({
         staticWorldGroup.add(pebbleInst);
       }
 
-      // Themed Ponds / Oasis / Frozen Glacial Lakes
+      // Themed Ponds / Oasis / Glacial Lakes powered by Custom GLSL Water Shader (Voronoi waves, Fresnel depth & animated white shoreline foam!)
       (st.ponds || []).forEach(pond => {
         const shore = new THREE.Mesh(
-          new THREE.CircleGeometry(pond.radius + 18, 24),
-          new THREE.MeshLambertMaterial({ color: themePal.pondShoreHex })
+          new THREE.CircleGeometry(pond.radius + 16, 32),
+          pondShoreMat
         );
         shore.rotation.x = -Math.PI / 2;
-        shore.position.set(pond.x, 0.3, pond.y);
+        shore.position.set(pond.x, 0.28, pond.y);
         shore.receiveShadow = true;
         staticWorldGroup.add(shore);
 
         const water = new THREE.Mesh(
-          new THREE.CircleGeometry(pond.radius, 24),
-          new THREE.MeshLambertMaterial({ color: themePal.pondWaterHex, emissive: themePal.pondEmissiveHex, emissiveIntensity: 0.3 })
+          new THREE.CircleGeometry(pond.radius, 36),
+          pondWaterShaderMat
         );
         water.rotation.x = -Math.PI / 2;
-        water.position.set(pond.x, 0.65, pond.y);
+        water.position.set(pond.x, 0.68, pond.y);
         staticWorldGroup.add(water);
-
-        const ripple1 = new THREE.Mesh(
-          new THREE.RingGeometry(pond.radius * 0.44, pond.radius * 0.50, 28),
-          new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.45, side: THREE.DoubleSide })
-        );
-        ripple1.rotation.x = -Math.PI / 2;
-        ripple1.position.set(pond.x, 1.0, pond.y);
-        staticWorldGroup.add(ripple1);
-        pondRippleMeshes.push({ mesh: ripple1, phase: 0 });
       });
     };
 
@@ -2166,7 +2189,10 @@ function Survival3DCanvas({
           renderer.shadowMap.needsUpdate = true;
         }
 
-        // ---- C. Pond Ripples, Jump Pad Pulse, Campfires & Animated World Landmarks ----
+        // ---- C. Custom GLSL Water Shader Time Uniforms, Jump Pad Pulse, Campfires & World Landmarks ----
+        const waterTimeSec = frameNow * 0.001;
+        pondWaterShaderMat.uniforms.uTime.value = waterTimeSec;
+        oceanWaterShaderMat.uniforms.uTime.value = waterTimeSec;
         for (let i = 0; i < pondRippleMeshes.length; i++) {
           const item = pondRippleMeshes[i];
           const rs = 0.94 + Math.sin(frameNow * 0.0028 + item.phase) * 0.08;
@@ -3024,20 +3050,15 @@ function Survival3DCanvas({
             gShadow.renderOrder = 2;
             cg.add(gShadow);
 
-            // 2. Two airy, feathered semi-transparent high-altitude cloud wisp layers (never blocks the arena!)
-            [
-              { y: 112, sc: 1.08, ox: 0, oz: 0, rot: cIdx * 0.9 },
-              { y: 126, sc: 0.86, ox: c.radius * 0.14, oz: -c.radius * 0.12, rot: cIdx * 1.7 + 1.1 }
-            ].forEach(layer => {
-              const m = new THREE.Mesh(sharedCloudPuffGeo, cloudWispMat);
-              m.rotation.x = -Math.PI / 2;
-              m.rotation.z = layer.rot;
-              m.position.set(layer.ox, layer.y, layer.oz);
-              m.scale.set(c.radius * layer.sc, c.radius * layer.sc, 1);
-              m.renderOrder = 6;
-              cg.add(m);
-              wispMeshes.push(m);
-            });
+            // 2. Single ultra-subtle translucent cloud wisp (opacity: 0.14 — never obstructs battlefield visibility!)
+            const m = new THREE.Mesh(sharedCloudPuffGeo, cloudWispMat);
+            m.rotation.x = -Math.PI / 2;
+            m.rotation.z = cIdx * 0.9;
+            m.position.set(0, 118, 0);
+            m.scale.set(c.radius * 1.02, c.radius * 1.02, 1);
+            m.renderOrder = 6;
+            cg.add(m);
+            wispMeshes.push(m);
 
             dynamicGroup.add(cg);
             entry = { group: cg, wispMeshes, isSelfInside: false };
@@ -3047,9 +3068,8 @@ function Survival3DCanvas({
           entry.group.visible = inView;
           if (!inView) return;
           entry.group.position.set(c.x, 0, c.y);
-          // Gentle slow atmospheric wisp swirl
-          entry.wispMeshes[0].rotation.z += 0.028 * dt;
-          entry.wispMeshes[1].rotation.z -= 0.022 * dt;
+          // Gentle slow atmospheric drift
+          entry.wispMeshes[0].rotation.z += 0.022 * dt;
 
           const selfInsideThis = myPlayer?.isAlive && ((localPredicted.x - c.x) ** 2 + (localPredicted.y - c.y) ** 2 < (c.radius * 0.94) ** 2);
           if (selfInsideThis !== entry.isSelfInside) {
@@ -3220,7 +3240,7 @@ function Survival3DCanvas({
       if (composerRT) composerRT.dispose();
       [grassTex, concreteTex, crateTex, barrelTex, floorTex, cobbleTex, dirtTex, asphaltTex, cloudWispTex, cloudShadowTex].forEach(t => t.dispose());
       [grassDetail, concreteDetail, crateDetail, containerDetail, barrelDetail, asphaltDetail].forEach(d => { d.bumpMap.dispose(); d.roughnessMap.dispose(); });
-      [crateMatFull, crateMatDamaged, crateMatCritical, crateFrameMat, crateBracketMat, barrelSteelRingMat, cloudWispMat, cloudSelfInsideWispMat, cloudGroundShadowMat, smokeCoreMat, smokeSelfInsideMat, moteMat, birdMat, snowCapMat, containerFrameMat, grassTuftMat, pebbleMat].forEach(m => m.dispose());
+      [crateMatFull, crateMatDamaged, crateMatCritical, crateFrameMat, crateBracketMat, barrelSteelRingMat, cloudWispMat, cloudSelfInsideWispMat, cloudGroundShadowMat, smokeCoreMat, smokeSelfInsideMat, pondWaterShaderMat, oceanWaterShaderMat, pondShoreMat, moteMat, birdMat, snowCapMat, containerFrameMat, grassTuftMat, pebbleMat].forEach(m => m.dispose());
       [moteGeo, wingGeo, plankGeo, craterGeo, bulletCoreGeo, bulletTailGeo, sharedPineConeGeo, sharedCactusGeo, sharedGrassTuftGeo, sharedPebbleGeo, barrelRingGeo].forEach(g => g.dispose());
       treeCanopyMats.forEach(m => m.dispose());
       renderer.dispose();

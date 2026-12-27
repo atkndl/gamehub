@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createWaterShaderMaterial } from './waterShader';
 
 /**
  * Iconic Stylized 3D World Landmarks for Survival 3D ("Dünya İkonları")
@@ -15,22 +16,26 @@ function makeBridgeRoadTexture() {
   canvas.width = 256;
   canvas.height = 128;
   const ctx = canvas.getContext('2d');
-  ctx.fillStyle = '#334155';
+  // Rich dark tactical asphalt tarmac (zero white blowout under sun/bloom!)
+  ctx.fillStyle = '#222a35';
   ctx.fillRect(0, 0, 256, 128);
-  // Subtle asphalt grain
-  for (let i = 0; i < 240; i++) {
-    ctx.fillStyle = i % 2 === 0 ? 'rgba(15,23,42,0.3)' : 'rgba(148,163,184,0.2)';
+  // Subtle weathered aggregate grain & tire tracks
+  ctx.fillStyle = 'rgba(10, 15, 24, 0.26)';
+  ctx.fillRect(0, 28, 256, 18);
+  ctx.fillRect(0, 82, 256, 18);
+  for (let i = 0; i < 320; i++) {
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(10,15,24,0.34)' : 'rgba(100,116,139,0.18)';
     ctx.fillRect((i * 37) % 256, (i * 59) % 128, 3, 2);
   }
-  // White side edge lines
-  ctx.fillStyle = '#f8fafc';
-  ctx.fillRect(0, 12, 256, 5);
-  ctx.fillRect(0, 111, 256, 5);
-  // Yellow double dashed highway center stripes
-  ctx.fillStyle = '#facc15';
+  // Muted slate-white side edge markings (bloom-safe!)
+  ctx.fillStyle = '#8b97a6';
+  ctx.fillRect(0, 12, 256, 4);
+  ctx.fillRect(0, 112, 256, 4);
+  // Muted tactical amber dashed highway center stripes
+  ctx.fillStyle = '#b88a1e';
   for (let x = 8; x < 256; x += 36) {
-    ctx.fillRect(x, 60, 22, 4);
-    ctx.fillRect(x, 66, 22, 4);
+    ctx.fillRect(x, 60, 22, 3.5);
+    ctx.fillRect(x, 66, 22, 3.5);
   }
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = THREE.RepeatWrapping;
@@ -40,32 +45,10 @@ function makeBridgeRoadTexture() {
   return tex;
 }
 
-function makeRiverWaterTexture() {
-  const canvas = document.createElement('canvas');
-  canvas.width = 128;
-  canvas.height = 256;
-  const ctx = canvas.getContext('2d');
-  ctx.fillStyle = '#06b6d4';
-  ctx.fillRect(0, 0, 128, 256);
-  // Subtle shimmering turquoise current lanes (scrolls smoothly via UV offset = 1 single draw call!)
-  ctx.fillStyle = 'rgba(224, 242, 254, 0.34)';
-  ctx.fillRect(22, 16, 10, 74);
-  ctx.fillRect(60, 118, 12, 82);
-  ctx.fillRect(96, 48, 9, 68);
-  ctx.fillStyle = 'rgba(14, 165, 233, 0.35)';
-  ctx.fillRect(40, 62, 14, 90);
-  ctx.fillRect(82, 165, 12, 72);
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(1, 18);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-export function buildAllLandmarks3D(st, parentGroup) {
+export function buildAllLandmarks3D(st, parentGroup, themePal = null) {
   const animHandles = {
-    riverTextures: [],
+    waterMaterials: [],
+    pierFoamRings: [],
     treviDroplets: [],
     treviRipples: [],
     treviFalls: [],
@@ -74,71 +57,149 @@ export function buildAllLandmarks3D(st, parentGroup) {
     disposables: []
   };
 
-  // Shared lightweight Lambert materials (65% less GPU heat & 5x faster Safari Metal shader compile!)
-  const marbleMat = new THREE.MeshLambertMaterial({ color: 0xf8f5ee });
-  const marbleWarmMat = new THREE.MeshLambertMaterial({ color: 0xe7dfd1 });
-  const marbleShadeMat = new THREE.MeshLambertMaterial({ color: 0xcbc2b3 });
-  const goldAccentMat = new THREE.MeshLambertMaterial({ color: 0xfacc15, emissive: 0xca8a04, emissiveIntensity: 0.3 });
-  const ironBronzeMat = new THREE.MeshLambertMaterial({ color: 0x78593c });
-  const ironDarkMat = new THREE.MeshLambertMaterial({ color: 0x5c432b });
-  const steelWhiteMat = new THREE.MeshLambertMaterial({ color: 0xf1f5f9 });
-  const bridgeRedLedMat = new THREE.MeshLambertMaterial({ color: 0xef4444, emissive: 0xdc2626, emissiveIntensity: 0.85 });
-  const cableWhiteLedMat = new THREE.MeshLambertMaterial({ color: 0xfef2f2, emissive: 0xfca5a5, emissiveIntensity: 0.55 });
-  const warmGlowMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
-  const sandMat = new THREE.MeshLambertMaterial({ color: 0xfde68a });
-  const pyramidMat = new THREE.MeshLambertMaterial({ color: 0xd9a04b, flatShading: true });
-  const woodBridgeMat = new THREE.MeshLambertMaterial({ color: 0x92400e });
-  const woodRailMat = new THREE.MeshLambertMaterial({ color: 0xb45309 });
-  const riverTex = makeRiverWaterTexture();
-  const turquoiseWaterMat = new THREE.MeshLambertMaterial({ map: riverTex, emissive: 0x0284c7, emissiveIntensity: 0.28 });
-  const treviPoolMat = new THREE.MeshLambertMaterial({ color: 0x22d3ee, emissive: 0x06b6d4, emissiveIntensity: 0.4 });
-  const waterStreamMat = new THREE.MeshLambertMaterial({
-    color: 0xe0f2fe, emissive: 0x38bdf8, emissiveIntensity: 0.55, transparent: true, opacity: 0.86
+  // Bloom-safe architectural stone, dark structural steel, dark timber & damp riverbank earth materials!
+  const marbleMat = new THREE.MeshStandardMaterial({ color: 0xc2bbb0, roughness: 0.86, metalness: 0.04 });
+  const marbleWarmMat = new THREE.MeshStandardMaterial({ color: 0xb0a79a, roughness: 0.88, metalness: 0.04 });
+  const marbleShadeMat = new THREE.MeshStandardMaterial({ color: 0x8f8679, roughness: 0.9, metalness: 0.04 });
+  const goldAccentMat = new THREE.MeshStandardMaterial({ color: 0xc49526, roughness: 0.36, metalness: 0.68 });
+  const ironBronzeMat = new THREE.MeshStandardMaterial({ color: 0x5d4530, roughness: 0.56, metalness: 0.52 });
+  const ironDarkMat = new THREE.MeshStandardMaterial({ color: 0x3b2c1e, roughness: 0.52, metalness: 0.62 });
+  // Dark tactical steel & gunmetal for Bosphorus Bridge (replaces blinding white steel!)
+  const steelDarkMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.42, metalness: 0.68 });
+  const steelTrussMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.36, metalness: 0.74 });
+  const cableSteelMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.32, metalness: 0.78 });
+  const pierConcreteMat = new THREE.MeshStandardMaterial({ color: 0x474c52, roughness: 0.9, metalness: 0.06 });
+  const bridgeRedLedMat = new THREE.MeshStandardMaterial({ color: 0xb91c1c, emissive: 0x991b1b, emissiveIntensity: 0.42, roughness: 0.4 });
+  const warmGlowMat = new THREE.MeshStandardMaterial({ color: 0xd4b366, emissive: 0xb48224, emissiveIntensity: 0.36, roughness: 0.35 });
+  // Natural damp riverbank soil/pebble (replaces overly bright yellow sandMat!)
+  const bankEarthMat = new THREE.MeshStandardMaterial({ color: themePal?.beachHex ? 0x625a48 : 0x5c5442, roughness: 0.94, metalness: 0.02 });
+  const sandMat = new THREE.MeshStandardMaterial({ color: 0xb59560, roughness: 0.92, metalness: 0.02 });
+  const pyramidMat = new THREE.MeshStandardMaterial({ color: 0xb08240, roughness: 0.88, metalness: 0.04, flatShading: true });
+  const woodBridgeMat = new THREE.MeshStandardMaterial({ color: 0x5a361b, roughness: 0.88, metalness: 0.04 });
+  const woodRailMat = new THREE.MeshStandardMaterial({ color: 0x3f2412, roughness: 0.86, metalness: 0.06 });
+  const pierFoamMat = new THREE.MeshBasicMaterial({ color: 0xdbeafe, transparent: true, opacity: 0.38, side: THREE.DoubleSide, depthWrite: false });
+
+  // Collect submerged bridge piers first so the GLSL River Water Shader draws animated swirling foam rings around EVERY pier!
+  const riverBridges = st.bridges || [];
+  const bridgePiers = [];
+  riverBridges.forEach(br => {
+    const cx = br.x + br.w / 2;
+    const cz = br.y + br.h / 2;
+    if (br.style === 'bosphorus') {
+      const legZ = br.h / 2 - 12;
+      [-56, 56].forEach(px => {
+        [-legZ, legZ].forEach(pz => {
+          bridgePiers.push({ x: cx + px, z: cz + pz, r: 12.5 });
+        });
+      });
+    } else {
+      const legZ = br.h / 2 - 10;
+      [-42, 42].forEach(px => {
+        [-legZ, legZ].forEach(pz => {
+          bridgePiers.push({ x: cx + px, z: cz + pz, r: 7.5 });
+        });
+      });
+    }
+  });
+
+  // Custom GLSL Flowing Water Shaders (Two-layer Simplex/Voronoi waves, Fresnel depth, specular glints & animated shoreline/pier foam!)
+  const riverWaterMat = createWaterShaderMaterial({
+    mode: 'river',
+    shallowHex: themePal?.waterShallowHex ?? 0x1ea8bd,
+    deepHex: themePal?.waterDeepHex ?? 0x0a2947,
+    skyHex: themePal?.waterSkyHex ?? 0x6296b8,
+    foamHex: 0xdfeff7,
+    flowDir: [0, 1],
+    scale: 0.020,
+    shoreWidth: 0.24,
+    bridges: riverBridges,
+    piers: bridgePiers
+  });
+
+  const treviPoolMat = createWaterShaderMaterial({
+    mode: 'fountain',
+    shallowHex: 0x26b9cc,
+    deepHex: 0x0c4c73,
+    skyHex: 0x8cc0de,
+    foamHex: 0xe2f3fa,
+    flowDir: [0.35, 0.85],
+    scale: 0.042,
+    shoreWidth: 0.26
+  });
+
+  const waterStreamMat = new THREE.MeshStandardMaterial({
+    color: 0x9fd3ea, emissive: 0x1d7ea8, emissiveIntensity: 0.28, transparent: true, opacity: 0.82, roughness: 0.25
   });
   const bridgeRoadTex = makeBridgeRoadTexture();
-  const bridgeRoadMat = new THREE.MeshLambertMaterial({ map: bridgeRoadTex });
+  const bridgeRoadMat = new THREE.MeshStandardMaterial({ map: bridgeRoadTex, roughness: 0.86, metalness: 0.08 });
 
-  animHandles.riverTextures.push(riverTex);
+  animHandles.waterMaterials.push(riverWaterMat, treviPoolMat);
   animHandles.disposables.push(
     marbleMat, marbleWarmMat, marbleShadeMat, goldAccentMat, ironBronzeMat, ironDarkMat,
-    steelWhiteMat, bridgeRedLedMat, cableWhiteLedMat, warmGlowMat, sandMat, pyramidMat,
-    woodBridgeMat, woodRailMat, riverTex, turquoiseWaterMat, treviPoolMat, waterStreamMat, bridgeRoadMat, bridgeRoadTex
+    steelDarkMat, steelTrussMat, cableSteelMat, pierConcreteMat, bridgeRedLedMat, warmGlowMat,
+    bankEarthMat, sandMat, pyramidMat, woodBridgeMat, woodRailMat, pierFoamMat,
+    riverWaterMat, treviPoolMat, waterStreamMat, bridgeRoadMat, bridgeRoadTex
   );
 
-  // ==================== 1. İSTANBUL BOĞAZI (SINGLE-DRAW-CALL UV-SCROLLING TURQUOISE STRAIT!) ====================
+  // ==================== 1. İSTANBUL BOĞAZI (CUSTOM GLSL WATER SHADER WITH SHORELINE & PIER FOAM!) ====================
   (st.rivers || []).forEach(rv => {
     const group = new THREE.Group();
 
-    const bank = new THREE.Mesh(new THREE.PlaneGeometry(rv.w + 36, rv.h), sandMat);
+    const bank = new THREE.Mesh(new THREE.PlaneGeometry(rv.w + 34, rv.h), bankEarthMat);
     bank.rotation.x = -Math.PI / 2;
-    bank.position.set(rv.x + rv.w / 2, 0.32, rv.y + rv.h / 2);
+    bank.position.set(rv.x + rv.w / 2, 0.28, rv.y + rv.h / 2);
     bank.receiveShadow = true;
     group.add(bank);
 
-    const water = new THREE.Mesh(new THREE.PlaneGeometry(rv.w, rv.h), turquoiseWaterMat);
+    const water = new THREE.Mesh(new THREE.PlaneGeometry(rv.w, rv.h, 1, 1), riverWaterMat);
     water.rotation.x = -Math.PI / 2;
     water.position.set(rv.x + rv.w / 2, 0.72, rv.y + rv.h / 2);
-    water.receiveShadow = true;
     group.add(water);
 
     parentGroup.add(group);
   });
 
-  // ==================== 2. İSTANBUL BOĞAZ KÖPRÜSÜ & AHŞAP GEÇİTLER ====================
-  (st.bridges || []).forEach(br => {
+  // ==================== 2. İSTANBUL BOĞAZ KÖPRÜSÜ & AHŞAP GEÇİTLER (DARK STEEL/ASPHALT/TIMBER + WATER PIERS!) ====================
+  riverBridges.forEach(br => {
     const cx = br.x + br.w / 2;
     const cz = br.y + br.h / 2;
     const g = new THREE.Group();
     g.position.set(cx, 0, cz);
 
     if (br.style === 'bosphorus') {
-      // Elevated sleek highway bridge deck
+      // Elevated dark asphalt highway deck with dark steel underside girder
       const deckY = 10;
-      const deck = new THREE.Mesh(new THREE.BoxGeometry(br.w, 6, br.h - 14), bridgeRoadMat);
-      deck.position.set(0, deckY - 3, 0);
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(br.w, 5.5, br.h - 14), bridgeRoadMat);
+      deck.position.set(0, deckY - 2.5, 0);
       deck.castShadow = true;
       deck.receiveShadow = true;
       g.add(deck);
+
+      const underGirder = new THREE.Mesh(new THREE.BoxGeometry(br.w - 4, 4.5, br.h - 18), steelTrussMat);
+      underGirder.position.set(0, deckY - 6.5, 0);
+      g.add(underGirder);
+
+      // Submerged heavy reinforced concrete/steel bridge piers standing in the strait + animated foam rings!
+      const pierZ = br.h / 2 - 12;
+      [-56, 56].forEach((px, pIdx) => {
+        [-pierZ, pierZ].forEach((pz, zIdx) => {
+          const pierBase = new THREE.Mesh(new THREE.CylinderGeometry(8.5, 11.5, 11, 10), pierConcreteMat);
+          pierBase.position.set(px, 4.5, pz);
+          pierBase.castShadow = true;
+          pierBase.receiveShadow = true;
+          g.add(pierBase);
+
+          const pierCollar = new THREE.Mesh(new THREE.CylinderGeometry(9.5, 9.5, 2.2, 10), steelTrussMat);
+          pierCollar.position.set(px, 8.6, pz);
+          g.add(pierCollar);
+
+          const foamRing = new THREE.Mesh(new THREE.RingGeometry(11.5, 17.5, 24), pierFoamMat);
+          foamRing.rotation.x = -Math.PI / 2;
+          foamRing.position.set(px, 0.94, pz);
+          g.add(foamRing);
+          animHandles.pierFoamRings.push({ mesh: foamRing, phase: pIdx * 1.4 + zIdx * 2.1 });
+        });
+      });
 
       // Gentle entrance ramps at both ends
       [-1, 1].forEach(side => {
@@ -149,52 +210,61 @@ export function buildAllLandmarks3D(st, parentGroup) {
         g.add(ramp);
       });
 
-      // White steel guardrails + Turkish red LED strips along bridge sides
+      // Dark structural gunmetal guardrails + subtle crimson accent strips along bridge sides
       [-1, 1].forEach(zSide => {
         const railZ = zSide * (br.h / 2 - 9);
-        const rail = new THREE.Mesh(new THREE.BoxGeometry(br.w, 6, 4), steelWhiteMat);
-        rail.position.set(0, deckY + 4, railZ);
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(br.w, 6, 4.2), steelDarkMat);
+        rail.position.set(0, deckY + 3.8, railZ);
+        rail.castShadow = true;
         g.add(rail);
 
-        const ledStrip = new THREE.Mesh(new THREE.BoxGeometry(br.w - 10, 2.2, 5.2), bridgeRedLedMat);
-        ledStrip.position.set(0, deckY + 1.5, railZ);
+        const topCap = new THREE.Mesh(new THREE.BoxGeometry(br.w, 1.8, 5.2), steelTrussMat);
+        topCap.position.set(0, deckY + 7.2, railZ);
+        g.add(topCap);
+
+        const ledStrip = new THREE.Mesh(new THREE.BoxGeometry(br.w - 10, 1.8, 5.0), bridgeRedLedMat);
+        ledStrip.position.set(0, deckY + 1.4, railZ);
         g.add(ledStrip);
       });
 
-      // TWIN ICONIC BOSPHORUS SUSPENSION TOWERS (European West Bank & Anatolian East Bank!)
+      // TWIN ICONIC BOSPHORUS SUSPENSION TOWERS (Dark Tactical Forged Steel!)
       const towerSpanX = 96;
       const towerH = 195;
       const legZ = br.h / 2 - 4;
 
       [-towerSpanX, towerSpanX].forEach(tx => {
-        // Two tall tapered steel portal legs per tower
         [-legZ, legZ].forEach(tz => {
-          const leg = new THREE.Mesh(new THREE.BoxGeometry(12, towerH, 12), steelWhiteMat);
+          const leg = new THREE.Mesh(new THREE.BoxGeometry(12, towerH, 12), steelDarkMat);
           leg.position.set(tx, towerH / 2, tz);
           leg.castShadow = true;
+          leg.receiveShadow = true;
           g.add(leg);
 
-          // Red/white iconic glowing beacon cap on each tower summit
-          const cap = new THREE.Mesh(new THREE.SphereGeometry(5.5, 10, 8), bridgeRedLedMat);
+          // Heavy concrete/steel pedestal plinth at base of tower leg
+          const plinth = new THREE.Mesh(new THREE.BoxGeometry(16, 16, 16), pierConcreteMat);
+          plinth.position.set(tx, 8, tz);
+          g.add(plinth);
+
+          const cap = new THREE.Mesh(new THREE.SphereGeometry(5.0, 10, 8), bridgeRedLedMat);
           cap.position.set(tx, towerH + 4, tz);
           g.add(cap);
           animHandles.twinkleLights.push({ mesh: cap, phase: tx * 0.05 + tz * 0.02 });
         });
 
-        // 3 Iconic Horizontal Portal Cross-Beams connecting twin tower legs!
+        // 3 Iconic Horizontal Portal Cross-Beams in dark gunmetal steel
         [72, 132, 184].forEach(beamY => {
-          const beam = new THREE.Mesh(new THREE.BoxGeometry(10, 10, legZ * 2), steelWhiteMat);
+          const beam = new THREE.Mesh(new THREE.BoxGeometry(10, 10, legZ * 2), steelTrussMat);
           beam.position.set(tx, beamY, 0);
           beam.castShadow = true;
           g.add(beam);
 
-          const accent = new THREE.Mesh(new THREE.BoxGeometry(11.5, 3, legZ * 2 - 8), bridgeRedLedMat);
+          const accent = new THREE.Mesh(new THREE.BoxGeometry(11.2, 2.5, legZ * 2 - 8), bridgeRedLedMat);
           accent.position.set(tx, beamY, 0);
           g.add(accent);
         });
       });
 
-      // SWEEPING CATENARY SUSPENSION MAIN CABLES + VERTICAL HANGERS (Both sides!)
+      // SWEEPING CATENARY SUSPENSION MAIN CABLES + VERTICAL HANGERS (Dark Forged Steel Cables!)
       [-legZ, legZ].forEach(czOff => {
         const curvePoints = [
           new THREE.Vector3(-br.w / 2 - 18, deckY + 4, czOff),
@@ -207,43 +277,64 @@ export function buildAllLandmarks3D(st, parentGroup) {
         ];
         const curve = new THREE.CatmullRomCurve3(curvePoints);
         const cableGeo = new THREE.TubeGeometry(curve, 36, 2.8, 6, false);
-        const cableMesh = new THREE.Mesh(cableGeo, cableWhiteLedMat);
+        const cableMesh = new THREE.Mesh(cableGeo, cableSteelMat);
         g.add(cableMesh);
         animHandles.disposables.push(cableGeo);
 
-        // Vertical hanger cables from catenary down to deck
+        // Vertical steel hanger cables from catenary down to deck
         for (let k = -4; k <= 4; k++) {
           const hx = k * 20;
           if (Math.abs(Math.abs(hx) - towerSpanX) < 12) continue;
-          // Parabolic height approximation matching curve
           const norm = hx / towerSpanX;
           const topY = 62 + norm * norm * (towerH - 64);
           const hLen = Math.max(8, topY - (deckY + 4));
-          const hanger = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, hLen, 5), steelWhiteMat);
+          const hanger = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, hLen, 5), steelTrussMat);
           hanger.position.set(hx, deckY + 4 + hLen / 2, czOff);
           g.add(hanger);
         }
       });
 
-      // Warm golden bridge deck street lamps
+      // Muted warm brass bridge street lamps on dark steel posts
       [-55, 0, 55].forEach(lx => {
         [-legZ + 6, legZ - 6].forEach(lz => {
-          const lamp = new THREE.Mesh(new THREE.SphereGeometry(3.8, 8, 6), warmGlowMat);
-          lamp.position.set(lx, deckY + 22, lz);
+          const post = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.3, 18, 6), steelTrussMat);
+          post.position.set(lx, deckY + 12, lz);
+          g.add(post);
+
+          const lamp = new THREE.Mesh(new THREE.SphereGeometry(3.2, 8, 6), warmGlowMat);
+          lamp.position.set(lx, deckY + 21.5, lz);
           g.add(lamp);
         });
       });
     } else {
-      // Secondary charming wooden crossing bridges (North & South)
+      // Secondary weathered dark timber crossing bridges (North & South) + water pilings & foam rings!
       const deck = new THREE.Mesh(new THREE.BoxGeometry(br.w, 5, br.h - 10), woodBridgeMat);
-      deck.position.set(0, 4.5, 0);
+      deck.position.set(0, 5.0, 0);
       deck.castShadow = true;
       deck.receiveShadow = true;
       g.add(deck);
 
+      // Dark timber pilings standing in the river + soft foaming collars
+      const legZ = br.h / 2 - 10;
+      [-42, 42].forEach((px, pIdx) => {
+        [-legZ, legZ].forEach((pz, zIdx) => {
+          const piling = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 5.2, 12, 8), woodRailMat);
+          piling.position.set(px, 3.5, pz);
+          piling.castShadow = true;
+          g.add(piling);
+
+          const foamRing = new THREE.Mesh(new THREE.RingGeometry(5.5, 10.5, 18), pierFoamMat);
+          foamRing.rotation.x = -Math.PI / 2;
+          foamRing.position.set(px, 0.94, pz);
+          g.add(foamRing);
+          animHandles.pierFoamRings.push({ mesh: foamRing, phase: pIdx * 1.9 + zIdx * 1.3 });
+        });
+      });
+
       [-1, 1].forEach(zSide => {
-        const rail = new THREE.Mesh(new THREE.BoxGeometry(br.w, 8, 4.5), woodRailMat);
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(br.w, 7.5, 4.5), woodRailMat);
         rail.position.set(0, 10, zSide * (br.h / 2 - 7));
+        rail.castShadow = true;
         g.add(rail);
       });
     }
@@ -492,7 +583,7 @@ export function buildAllLandmarks3D(st, parentGroup) {
       topGallery.position.y = 234;
       g.add(topGallery);
 
-      const antenna = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 2.6, 32, 6), steelWhiteMat);
+      const antenna = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 2.6, 32, 6), steelDarkMat);
       antenna.position.y = 254;
       g.add(antenna);
 
@@ -678,9 +769,15 @@ export function buildAllLandmarks3D(st, parentGroup) {
 export function updateLandmarks3D(animHandles, frameNow, dt) {
   if (!animHandles) return;
 
-  // 1. Animate Bosphorus Strait flowing current via zero-cost UV scroll!
-  for (let i = 0; i < animHandles.riverTextures.length; i++) {
-    animHandles.riverTextures[i].offset.y += dt * 0.32;
+  // 1. Animate custom GLSL Water Shaders (Simplex/Voronoi flow, glints & shoreline/pier foam!)
+  const tSec = frameNow * 0.001;
+  for (let i = 0; i < (animHandles.waterMaterials || []).length; i++) {
+    animHandles.waterMaterials[i].uniforms.uTime.value = tSec;
+  }
+  for (let i = 0; i < (animHandles.pierFoamRings || []).length; i++) {
+    const pf = animHandles.pierFoamRings[i];
+    const pulse = 0.95 + Math.sin(tSec * 2.6 + pf.phase) * 0.12;
+    pf.mesh.scale.set(pulse, pulse, 1);
   }
 
   // 2. Animate Trevi Fountain dynamic flowing water jets, cascading falls & pool ripples!
