@@ -68,6 +68,159 @@ export function createDisplacedGeometry(geometry, amplitude = 0.09, freq = 3.2, 
 }
 
 /**
+ * Builds a single merged 3-blade splayed 3D grass tuft BufferGeometry (1 draw call for 1,800+ lush grass clusters!)
+ */
+export function createGrassTuftGeometry() {
+  const blades = [
+    { rotY: 0, tiltZ: 0.24, h: 17, w: 3.8, ox: 0, oz: 0 },
+    { rotY: 2.09, tiltZ: 0.30, h: 14.5, w: 3.4, ox: 2.2, oz: 1.4 },
+    { rotY: 4.18, tiltZ: 0.28, h: 12.5, w: 3.2, ox: -2.0, oz: 1.6 }
+  ];
+  const positions = [];
+  const v = new THREE.Vector3();
+  const m = new THREE.Matrix4();
+  const q = new THREE.Quaternion();
+  const e = new THREE.Euler();
+
+  blades.forEach(b => {
+    e.set(0, b.rotY, b.tiltZ, 'YXZ');
+    q.setFromEuler(e);
+    m.makeRotationFromQuaternion(q);
+    // Double-sided tapered diamond/triangle grass blade (2 triangles per blade)
+    const localPts = [
+      [-b.w, 0, 0], [b.w, 0, 0], [0, b.h, 0],
+      [b.w, 0, 0], [-b.w, 0, 0], [0, b.h, 0]
+    ];
+    localPts.forEach(([lx, ly, lz]) => {
+      v.set(lx, ly, lz).applyMatrix4(m);
+      positions.push(v.x + b.ox, v.y, v.z + b.oz);
+    });
+  });
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/**
+ * True 3D Extruded/Beveled Wooden Supply Crate (unit 1x1x1 centered at origin):
+ * Recessed inner plank core + 12 proud outer timber frame rails + 3D diagonal X-braces + 8 steel corner brackets!
+ */
+export function createDetailedCrateMesh(plankMat, frameMat, bracketMat, unitBoxGeo) {
+  const grp = new THREE.Group();
+  const plankMeshes = [];
+
+  // Slightly recessed inner wood core so outer timber frame & diagonal braces cast real 3D bevel depth!
+  const core = new THREE.Mesh(unitBoxGeo, plankMat);
+  core.scale.set(0.89, 0.89, 0.89);
+  core.castShadow = true;
+  core.receiveShadow = true;
+  grp.add(core);
+  plankMeshes.push(core);
+
+  const f = 0.095; // frame beam thickness
+  const half = 0.5 - f / 2;
+
+  // 4 Vertical Corner Frame Posts
+  [[-half, -half], [half, -half], [-half, half], [half, half]].forEach(([x, z]) => {
+    const post = new THREE.Mesh(unitBoxGeo, frameMat);
+    post.scale.set(f, 1.0, f);
+    post.position.set(x, 0, z);
+    post.castShadow = true;
+    grp.add(post);
+  });
+
+  // 8 Horizontal Frame Beams (Top & Bottom edges)
+  [-half, half].forEach(y => {
+    [-half, half].forEach(z => {
+      const bx = new THREE.Mesh(unitBoxGeo, frameMat);
+      bx.scale.set(1.0, f, f);
+      bx.position.set(0, y, z);
+      grp.add(bx);
+    });
+    [-half, half].forEach(x => {
+      const bz = new THREE.Mesh(unitBoxGeo, frameMat);
+      bz.scale.set(f, f, 1.0);
+      bz.position.set(x, y, 0);
+      grp.add(bz);
+    });
+  });
+
+  // Extruded 3D Diagonal Cross-Braces on Front, Back, Left, Right & Top Lid!
+  const braceLen = 1.12;
+  const braceW = 0.085;
+  const braceD = 0.055;
+  // Front & Back Z faces
+  [-0.465, 0.465].forEach(z => {
+    const d1 = new THREE.Mesh(unitBoxGeo, frameMat);
+    d1.scale.set(braceLen, braceW, braceD);
+    d1.position.set(0, 0, z);
+    d1.rotation.z = Math.PI / 4;
+    grp.add(d1);
+  });
+  // Left & Right X faces
+  [-0.465, 0.465].forEach(x => {
+    const d1 = new THREE.Mesh(unitBoxGeo, frameMat);
+    d1.scale.set(braceD, braceW, braceLen);
+    d1.position.set(x, 0, 0);
+    d1.rotation.x = Math.PI / 4;
+    grp.add(d1);
+  });
+  // Top Lid X-brace (clearly visible from diorama camera!)
+  [Math.PI / 4, -Math.PI / 4].forEach(rotY => {
+    const topDiag = new THREE.Mesh(unitBoxGeo, frameMat);
+    topDiag.scale.set(braceLen, braceD, braceW);
+    topDiag.position.set(0, 0.468, 0);
+    topDiag.rotation.y = rotY;
+    grp.add(topDiag);
+  });
+
+  // 4 Top Metal Corner Reinforcement Brackets catching RoomEnvironment highlights!
+  [[-0.46, -0.46], [0.46, -0.46], [-0.46, 0.46], [0.46, 0.46]].forEach(([cx, cz]) => {
+    const br = new THREE.Mesh(unitBoxGeo, bracketMat);
+    br.scale.set(0.13, 0.13, 0.13);
+    br.position.set(cx, 0.455, cz);
+    grp.add(br);
+  });
+
+  return { group: grp, plankMeshes };
+}
+
+/**
+ * True 3D Industrial Steel Drum Barrel:
+ * Worn red steel drum + 4 extruded metallic torus hoops (top, bottom, 2 rolling ribs) + recessed lid & steel bung cap!
+ */
+export function createDetailedBarrelMesh(barrelGeo, barrelRingGeo, barrelMat, capMat, steelRingMat) {
+  const grp = new THREE.Group();
+
+  const cyl = new THREE.Mesh(barrelGeo, barrelMat);
+  cyl.position.y = 22;
+  cyl.castShadow = true;
+  cyl.receiveShadow = true;
+  grp.add(cyl);
+
+  // 4 Extruded 3D Metallic Reinforcement Hoops (Bottom rim, 2 rolling ribs, Top rim!)
+  [3.0, 15.5, 29.0, 42.5].forEach((hy, idx) => {
+    const hoop = new THREE.Mesh(barrelRingGeo, steelRingMat);
+    hoop.rotation.x = Math.PI / 2;
+    hoop.position.y = hy;
+    const sc = (idx === 0 || idx === 3) ? 1.02 : 1.035;
+    hoop.scale.set(sc, sc, 1.0);
+    grp.add(hoop);
+  });
+
+  // Recessed top lid plate + raised steel bung cap plug
+  const lid = new THREE.Mesh(new THREE.CylinderGeometry(18.0, 18.0, 2.2, 14), capMat);
+  lid.position.y = 42.2;
+  const bung = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.6, 3.2, 8), steelRingMat);
+  bung.position.set(7.5, 44.2, 4.0);
+  grp.add(lid, bung);
+
+  return grp;
+}
+
+/**
  * Soft feathered radial cloud wisp & ground shadow textures (replaces opaque white sphere clouds!)
  */
 export function createSoftCloudTextures() {

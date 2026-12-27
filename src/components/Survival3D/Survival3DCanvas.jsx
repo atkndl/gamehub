@@ -17,6 +17,9 @@ import {
   createSurfaceDetailMaps,
   createSoftCloudTextures,
   createDisplacedGeometry,
+  createGrassTuftGeometry,
+  createDetailedCrateMesh,
+  createDetailedBarrelMesh,
   getSharedMicroNoiseTexture,
   createSharedAssetLibrary,
   createPlayerRig,
@@ -325,7 +328,10 @@ function Survival3DCanvas({
     scene.add(flashLight);
 
     // ==================== 3. PROCEDURAL PBR MATERIALS (COLOR + BUMP + ROUGHNESS) & STYLIZED GEOMETRIES ====================
-    const grassTex = themePal.createGroundTex ? themePal.createGroundTex() : createGrassTexture();
+    const terrainMaps = themePal.createTerrainMaps
+      ? themePal.createTerrainMaps()
+      : { map: createGrassTexture(), ...createSurfaceDetailMaps('grass', 24) };
+    const grassTex = terrainMaps.map;
     const concreteTex = createConcreteTexture();
     const crateTex = createCrateTexture();
     const barrelTex = createBarrelTexture();
@@ -334,8 +340,8 @@ function Survival3DCanvas({
     const dirtTex = createRoadTexture('dirt');
     const asphaltTex = createAsphaltTexture();
 
-    // Dedicated procedural bump + roughness maps for grass, concrete, crate, corrugated container, worn red barrel & cracked asphalt!
-    const grassDetail = createSurfaceDetailMaps('grass', 24);
+    // Dedicated procedural bump + roughness maps (seamless 1024x1024 Perlin fBM for terrain!)
+    const grassDetail = { bumpMap: terrainMaps.bumpMap, roughnessMap: terrainMaps.roughnessMap };
     const concreteDetail = createSurfaceDetailMaps('concrete', 1);
     const crateDetail = createSurfaceDetailMaps('crate', 1);
     const containerDetail = createSurfaceDetailMaps('container', 1);
@@ -405,7 +411,15 @@ function Survival3DCanvas({
       roughness: 0.62,
       metalness: 0.56
     });
-    const barrelCapMat = new THREE.MeshStandardMaterial({ color: 0x991b1b, roughnessMap: barrelDetail.roughnessMap, roughness: 0.45, metalness: 0.58 });
+    const barrelCapMat = new THREE.MeshStandardMaterial({ color: 0x7f1d1d, roughnessMap: barrelDetail.roughnessMap, roughness: 0.48, metalness: 0.56 });
+    const barrelSteelRingMat = new THREE.MeshStandardMaterial({
+      color: 0x475569,
+      bumpMap: microNoiseTex,
+      bumpScale: 0.45,
+      roughnessMap: barrelDetail.roughnessMap,
+      roughness: 0.28,
+      metalness: 0.82
+    });
     const trunkMat = new THREE.MeshStandardMaterial({
       color: themePal.trunkHex,
       bumpMap: microNoiseTex,
@@ -455,14 +469,16 @@ function Survival3DCanvas({
     });
     const cobbleMat = new THREE.MeshStandardMaterial({
       map: cobbleTex,
+      color: themePal.roadTint || 0x767c82,
       bumpMap: asphaltDetail.bumpMap,
       bumpScale: 0.95,
       roughnessMap: asphaltDetail.roughnessMap,
-      roughness: 0.84,
+      roughness: 0.86,
       metalness: 0.06
     });
     const dirtMat = new THREE.MeshStandardMaterial({
       map: dirtTex,
+      color: themePal.dirtTint || 0x7c6548,
       bumpMap: grassDetail.bumpMap,
       bumpScale: 0.7,
       roughnessMap: grassDetail.roughnessMap,
@@ -508,6 +524,21 @@ function Survival3DCanvas({
       roughnessMap: crateDetail.roughnessMap,
       roughness: 0.9,
       metalness: 0.08
+    });
+    const crateFrameMat = new THREE.MeshStandardMaterial({
+      color: 0x6b3a17,
+      bumpMap: crateDetail.bumpMap,
+      bumpScale: 1.15,
+      roughnessMap: crateDetail.roughnessMap,
+      roughness: 0.84,
+      metalness: 0.06
+    });
+    const crateBracketMat = new THREE.MeshStandardMaterial({
+      color: 0x334155,
+      bumpMap: microNoiseTex,
+      bumpScale: 0.4,
+      roughness: 0.34,
+      metalness: 0.74
     });
 
     const treeCanopyMats = themePal.treeCanopyHexes.map(
@@ -580,18 +611,18 @@ function Survival3DCanvas({
     const sharedBerryGeo = new THREE.SphereGeometry(3.2, 5, 4);
     const sharedLanternGeo = new THREE.SphereGeometry(5.5, 6, 5);
     const sharedCloudPuffGeo = new THREE.PlaneGeometry(2.15, 2.15);
-    const sharedGrassTuftGeo = createDisplacedGeometry(new THREE.ConeGeometry(4.4, 13, 4, 1), 0.14, 0.35, 1.9);
+    const sharedGrassTuftGeo = createGrassTuftGeometry();
     const sharedPebbleGeo = createDisplacedGeometry(new THREE.DodecahedronGeometry(4.2, 0), 0.18, 0.9, 3.1);
     const grassTuftMat = new THREE.MeshStandardMaterial({
-      color: themePal.tuftHex || 0x5c7c3d,
+      color: 0xffffff, // White base so InstancedMesh per-instance colors (tuftHex / tuftAltHex) render cleanly!
       bumpMap: microNoiseTex,
-      bumpScale: 0.4,
-      roughness: 0.88,
+      bumpScale: 0.35,
+      roughness: 0.86,
       metalness: 0.02,
       flatShading: true
     });
     const pebbleMat = new THREE.MeshStandardMaterial({
-      color: themePal.pebbleHex || 0x767c74,
+      color: themePal.pebbleHex || 0x5e645e,
       bumpMap: concreteDetail.bumpMap,
       bumpScale: 0.6,
       roughness: 0.92,
@@ -599,8 +630,8 @@ function Survival3DCanvas({
       flatShading: true
     });
 
-    const crateGeo = new THREE.BoxGeometry(1, 1, 1);
-    const barrelGeo = new THREE.CylinderGeometry(19, 19, 44, 12);
+    const barrelGeo = new THREE.CylinderGeometry(19, 19, 44, 14);
+    const barrelRingGeo = new THREE.TorusGeometry(19.3, 1.35, 7, 18);
     const bulletGeo = new THREE.BoxGeometry(20, 3.6, 3.6);
     const rocketGeo = new THREE.ConeGeometry(5.5, 22, 7);
     rocketGeo.rotateZ(-Math.PI / 2);
@@ -908,8 +939,14 @@ function Survival3DCanvas({
     scene.add(zoneEdgeRing);
 
     const zoneTargetRing = new THREE.Mesh(
-      new THREE.RingGeometry(0.990, 1.0, 48),
-      new THREE.MeshBasicMaterial({ color: 0xfef08a, side: THREE.DoubleSide, transparent: true, opacity: 0.72 })
+      new THREE.RingGeometry(0.990, 1.0, 64),
+      new THREE.MeshBasicMaterial({
+        color: new THREE.Color(0xffffff).multiplyScalar(1.32),
+        toneMapped: false,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.85
+      })
     );
     zoneTargetRing.rotation.x = -Math.PI / 2;
     zoneTargetRing.position.y = 2.4;
@@ -1252,38 +1289,43 @@ function Survival3DCanvas({
             cactusInst.setMatrixAt(ci++, dummy.matrix);
           });
           staticWorldGroup.add(cactusInst);
-        } else if (themePal.treeStyle === 'pine' || themePal.treeStyle === 'snow_pine') {
-          // FOREST / ARCTIC THEME: Stacked Tiered Evergreen Pine Trees (with white snow caps in Arctic!)
+        } else if (themePal.treeStyle === 'snow_pine') {
+          // ARCTIC THEME: Compound Leaning Evergreen Trunks + 4 Overlapping Dark Spruce & Snow-Pillow Clusters!
           const trunkInst = new THREE.InstancedMesh(sharedTrunkGeo, trunkMat, trees.length);
           trunkInst.castShadow = true;
           trunkInst.receiveShadow = true;
           const baseCones = [];
           const midCones = [];
           const topCones = [];
+          const snowPillows = [];
           trees.forEach((cob, idx) => {
-            dummy.position.set(cob.x, 20, cob.y);
-            dummy.rotation.set(0, 0, 0);
-            dummy.scale.set(cob.radius * 0.8, 0.9, cob.radius * 0.8);
+            const leanX = Math.sin(idx * 2.1) * 0.075;
+            const leanZ = Math.cos(idx * 1.7) * 0.075;
+            dummy.position.set(cob.x, 21, cob.y);
+            dummy.rotation.set(leanX, (idx * 1.1) % 6.28, leanZ);
+            dummy.scale.set(cob.radius * 0.82, 0.95, cob.radius * 0.82);
             dummy.updateMatrix();
             trunkInst.setMatrixAt(idx, dummy.matrix);
 
             const cr = (cob.canopyRadius || 58) * 0.72;
             const ry = (idx * 1.3) % 6.28;
-            baseCones.push({ x: cob.x, y: 46, z: cob.y, sx: cr, sy: cr * 0.82, sz: cr, ry });
-            midCones.push({ x: cob.x, y: 74, z: cob.y, sx: cr * 0.78, sy: cr * 0.74, sz: cr * 0.78, ry: ry + 0.5 });
-            topCones.push({ x: cob.x, y: 98, z: cob.y, sx: cr * 0.52, sy: cr * 0.62, sz: cr * 0.52, ry: ry + 1.0 });
+            baseCones.push({ x: cob.x, y: 46, z: cob.y, sx: cr * 1.04, sy: cr * 0.82, sz: cr * 1.04, ry });
+            midCones.push({ x: cob.x + Math.cos(ry) * cr * 0.14, y: 72, z: cob.y + Math.sin(ry) * cr * 0.14, sx: cr * 0.82, sy: cr * 0.72, sz: cr * 0.82, ry: ry + 0.6 });
+            topCones.push({ x: cob.x - Math.cos(ry) * cr * 0.08, y: 94, z: cob.y - Math.sin(ry) * cr * 0.08, sx: cr * 0.54, sy: cr * 0.62, sz: cr * 0.54, ry: ry + 1.2 });
+            snowPillows.push({ x: cob.x + Math.cos(ry) * cr * 0.18, y: 58, z: cob.y + Math.sin(ry) * cr * 0.18, sx: cr * 0.52, sy: cr * 0.28, sz: cr * 0.52, ry: ry + 0.3 });
           });
           staticWorldGroup.add(trunkInst);
 
-          const isArctic = themePal.treeStyle === 'snow_pine';
           const tiers = [
-            { list: baseCones, mat: treeCanopyMats[0] },
-            { list: midCones, mat: isArctic ? snowCapMat : treeCanopyMats[1] },
-            { list: topCones, mat: isArctic ? snowCapMat : treeCanopyMats[2] }
+            { geo: sharedPineConeGeo, list: baseCones, mat: treeCanopyMats[0] },
+            { geo: sharedPineConeGeo, list: midCones, mat: treeCanopyMats[1] },
+            { geo: sharedPineConeGeo, list: topCones, mat: snowCapMat },
+            { geo: sharedCanopyGeo, list: snowPillows, mat: snowCapMat }
           ];
-          tiers.forEach(({ list, mat }) => {
-            const inst = new THREE.InstancedMesh(sharedPineConeGeo, mat, list.length);
+          tiers.forEach(({ geo, list, mat }) => {
+            const inst = new THREE.InstancedMesh(geo, mat, list.length);
             inst.castShadow = true;
+            inst.receiveShadow = true;
             list.forEach((it, i) => {
               dummy.position.set(it.x, it.y, it.z);
               dummy.rotation.set(0, it.ry, 0);
@@ -1294,24 +1336,61 @@ function Survival3DCanvas({
             staticWorldGroup.add(inst);
           });
         } else {
-          // TROPICAL THEME: Classic Lush Leafy Round Canopies
+          // COMPOUND MULTI-CLUSTER TREES (Forest & Tropical): Slightly Leaning Dark Trunk + 4–5 Overlapping Varied-Tone Organic Foliage Clusters!
           const trunkInst = new THREE.InstancedMesh(sharedTrunkGeo, trunkMat, trees.length);
           trunkInst.castShadow = true;
           trunkInst.receiveShadow = true;
 
-          const canopyBuckets = [[], [], []];
+          const numShades = treeCanopyMats.length;
+          const canopyBuckets = Array.from({ length: numShades }, () => []);
+
           trees.forEach((cob, idx) => {
-            dummy.position.set(cob.x, 23, cob.y);
-            dummy.rotation.set(0, 0, 0);
-            dummy.scale.set(cob.radius, 1, cob.radius);
+            const ang = (idx * 2.39996) % (Math.PI * 2); // golden-angle distribution
+            const leanX = Math.sin(ang) * 0.085;
+            const leanZ = Math.cos(ang) * 0.085;
+            const trunkHScale = 1.02 + ((idx * 17) % 10) * 0.028;
+            dummy.position.set(cob.x, 22 * trunkHScale, cob.y);
+            dummy.rotation.set(leanX, ang, leanZ);
+            dummy.scale.set(cob.radius * 0.88, trunkHScale, cob.radius * 0.88);
             dummy.updateMatrix();
             trunkInst.setMatrixAt(idx, dummy.matrix);
 
-            const canopyR = cob.canopyRadius || 60;
-            const bucket = canopyBuckets[idx % 3];
-            bucket.push({ x: cob.x, y: 62, z: cob.y, sx: canopyR * 0.78, sy: canopyR * 0.62, sz: canopyR * 0.78, ry: (idx * 1.1) % 6.28 });
-            bucket.push({ x: cob.x + canopyR * 0.24, y: 78, z: cob.y - canopyR * 0.14, sx: canopyR * 0.54, sy: canopyR * 0.48, sz: canopyR * 0.54, ry: 0 });
-            bucket.push({ x: cob.x - canopyR * 0.22, y: 74, z: cob.y + canopyR * 0.18, sx: canopyR * 0.46, sy: canopyR * 0.44, sz: canopyR * 0.46, ry: 0 });
+            const cr = (cob.canopyRadius || 58) * (0.94 + ((idx * 13) % 7) * 0.03);
+            const topShiftX = Math.sin(leanZ) * 26;
+            const topShiftZ = -Math.sin(leanX) * 26;
+            const cx0 = cob.x + topShiftX;
+            const cz0 = cob.y + topShiftZ;
+            const baseY = 48 * trunkHScale;
+
+            // 5 Overlapping Compound Organic Foliage Clusters per Tree (varied sizes + mixed dark/mid/light green tones on the SAME tree!)
+            const clusters = [
+              // 1. Deep dark-green lower shadow core
+              { ox: 0, oy: 0, oz: 0, sx: cr * 0.68, sy: cr * 0.50, sz: cr * 0.68, shade: (idx + 2) % numShades, ry: ang },
+              // 2. Side lobe A (rich mid-dark green)
+              { ox: Math.cos(ang) * cr * 0.36, oy: cr * 0.14, oz: Math.sin(ang) * cr * 0.36, sx: cr * 0.52, sy: cr * 0.44, sz: cr * 0.52, shade: (idx + 0) % numShades, ry: ang + 1.1 },
+              // 3. Side lobe B (medium olive-forest green)
+              { ox: Math.cos(ang + 2.15) * cr * 0.34, oy: cr * 0.10, oz: Math.sin(ang + 2.15) * cr * 0.34, sx: cr * 0.48, sy: cr * 0.42, sz: cr * 0.48, shade: (idx + 1) % numShades, ry: ang + 2.2 },
+              // 4. Side lobe C (contrasting foliage accent)
+              { ox: Math.cos(ang + 4.25) * cr * 0.32, oy: cr * 0.22, oz: Math.sin(ang + 4.25) * cr * 0.32, sx: cr * 0.42, sy: cr * 0.38, sz: cr * 0.42, shade: (idx + 3) % numShades, ry: ang + 3.4 },
+              // 5. Sunlit top crown puff (lighter warm green highlight)
+              { ox: Math.cos(ang + 0.7) * cr * 0.12, oy: cr * 0.42, oz: Math.sin(ang + 0.7) * cr * 0.12, sx: cr * 0.46, sy: cr * 0.36, sz: cr * 0.46, shade: (numShades - 1), ry: ang + 4.6 }
+            ];
+            // Vary 4 vs 5 clusters subtly so silhouettes feel handcrafted rather than cloned
+            const count = idx % 3 === 0 ? 4 : 5;
+            for (let k = 0; k < count; k++) {
+              const cl = clusters[k];
+              canopyBuckets[cl.shade].push({
+                x: cx0 + cl.ox,
+                y: baseY + cl.oy,
+                z: cz0 + cl.oz,
+                sx: cl.sx,
+                sy: cl.sy,
+                sz: cl.sz,
+                rx: ((idx + k) % 5 - 2) * 0.08,
+                ry: cl.ry,
+                rz: ((idx * 3 + k) % 5 - 2) * 0.08
+              });
+            }
           });
           staticWorldGroup.add(trunkInst);
 
@@ -1319,9 +1398,10 @@ function Survival3DCanvas({
             if (items.length === 0) return;
             const inst = new THREE.InstancedMesh(sharedCanopyGeo, treeCanopyMats[bIdx], items.length);
             inst.castShadow = true;
+            inst.receiveShadow = true;
             items.forEach((it, i) => {
               dummy.position.set(it.x, it.y, it.z);
-              dummy.rotation.set(0, it.ry, 0);
+              dummy.rotation.set(it.rx || 0, it.ry, it.rz || 0);
               dummy.scale.set(it.sx, it.sy, it.sz);
               dummy.updateMatrix();
               inst.setMatrixAt(i, dummy.matrix);
@@ -1332,21 +1412,42 @@ function Survival3DCanvas({
       }
 
       if (rocks.length > 0) {
-        const rockInst = new THREE.InstancedMesh(sharedRockGeo, rockMat, rocks.length);
+        // COMPOUND 3-BOULDER ROCK CLUSTERS: Main sculpted boulder + 2 nestled companion stones per rock obstacle (1 draw call!)
+        const rockInst = new THREE.InstancedMesh(sharedRockGeo, rockMat, rocks.length * 3);
         rockInst.castShadow = true;
         rockInst.receiveShadow = true;
         const mossInst = new THREE.InstancedMesh(sharedMossGeo, mossCapMat, rocks.length);
 
+        let ri = 0;
         rocks.forEach((cob, idx) => {
-          dummy.position.set(cob.x, cob.radius * 0.54, cob.y);
+          const ang = (idx * 2.13) % (Math.PI * 2);
+          const r = cob.radius;
+          // 1. Primary boulder (slightly off-center to make room for companion stones inside collision footprint)
+          dummy.position.set(cob.x - Math.cos(ang) * r * 0.14, r * 0.52, cob.y - Math.sin(ang) * r * 0.14);
           dummy.rotation.set((idx * 0.7) % 3, (idx * 1.3) % 6, (idx * 0.4) % 3);
-          dummy.scale.set(cob.radius * 1.02, cob.radius * 0.75, cob.radius * 1.02);
+          dummy.scale.set(r * 0.90, r * 0.74, r * 0.86);
           dummy.updateMatrix();
-          rockInst.setMatrixAt(idx, dummy.matrix);
+          rockInst.setMatrixAt(ri++, dummy.matrix);
 
-          dummy.position.set(cob.x + cob.radius * 0.15, cob.radius * 0.92, cob.y - cob.radius * 0.1);
+          // 2. Medium companion stone nestled on one flank
+          dummy.position.set(cob.x + Math.cos(ang) * r * 0.50, r * 0.34, cob.y + Math.sin(ang) * r * 0.50);
+          dummy.rotation.set((idx * 1.1) % 3, (idx * 2.1) % 6, (idx * 0.8) % 3);
+          dummy.scale.set(r * 0.58, r * 0.46, r * 0.54);
+          dummy.updateMatrix();
+          rockInst.setMatrixAt(ri++, dummy.matrix);
+
+          // 3. Smaller accent rock nestled at opposite diagonal
+          const ang2 = ang + 2.35;
+          dummy.position.set(cob.x + Math.cos(ang2) * r * 0.54, r * 0.22, cob.y + Math.sin(ang2) * r * 0.54);
+          dummy.rotation.set((idx * 1.9) % 3, (idx * 0.9) % 6, (idx * 1.2) % 3);
+          dummy.scale.set(r * 0.40, r * 0.32, r * 0.42);
+          dummy.updateMatrix();
+          rockInst.setMatrixAt(ri++, dummy.matrix);
+
+          // Sculpted moss / snow cap resting on primary boulder
+          dummy.position.set(cob.x - Math.cos(ang) * r * 0.08, r * 0.86, cob.y - Math.sin(ang) * r * 0.08);
           dummy.rotation.set(0, idx, 0);
-          dummy.scale.set(cob.radius * 1.1, cob.radius * 0.42, cob.radius * 1.05);
+          dummy.scale.set(r * 0.92, r * 0.38, r * 0.88);
           dummy.updateMatrix();
           mossInst.setMatrixAt(idx, dummy.matrix);
         });
@@ -1405,32 +1506,38 @@ function Survival3DCanvas({
       };
 
       const tuftCoords = [];
-      for (let i = 0; i < 820 && tuftCoords.length < 650; i++) {
-        const gx = 160 + nextRand() * (mapSize - 320);
-        const gz = 160 + nextRand() * (mapSize - 320);
+      for (let i = 0; i < 2600 && tuftCoords.length < 1800; i++) {
+        const gx = 120 + nextRand() * (mapSize - 240);
+        const gz = 120 + nextRand() * (mapSize - 240);
         if (isClearForGroundDetail(gx, gz)) {
-          tuftCoords.push({ x: gx, z: gz, s: 0.72 + nextRand() * 0.78, rot: nextRand() * Math.PI * 2 });
+          tuftCoords.push({ x: gx, z: gz, s: 0.95 + nextRand() * 0.85, rot: nextRand() * Math.PI * 2, alt: nextRand() > 0.48 });
         }
       }
       if (tuftCoords.length > 0) {
         const tuftInst = new THREE.InstancedMesh(sharedGrassTuftGeo, grassTuftMat, tuftCoords.length);
         tuftInst.receiveShadow = true;
+        const cA = new THREE.Color(themePal.tuftHex || 0x3d582c);
+        const cB = new THREE.Color(themePal.tuftAltHex || 0x526e37);
+        const tmpCol = new THREE.Color();
         tuftCoords.forEach((tc, i) => {
-          dummy.position.set(tc.x, 4.5 * tc.s, tc.z);
-          dummy.rotation.set((nextRand() - 0.5) * 0.25, tc.rot, (nextRand() - 0.5) * 0.25);
-          dummy.scale.set(tc.s, tc.s * 0.9, tc.s);
+          dummy.position.set(tc.x, 0, tc.z);
+          dummy.rotation.set((nextRand() - 0.5) * 0.16, tc.rot, (nextRand() - 0.5) * 0.16);
+          dummy.scale.set(tc.s, tc.s * (0.9 + nextRand() * 0.35), tc.s);
           dummy.updateMatrix();
           tuftInst.setMatrixAt(i, dummy.matrix);
+          tmpCol.copy(tc.alt ? cB : cA).offsetHSL((nextRand() - 0.5) * 0.02, 0, (nextRand() - 0.5) * 0.06);
+          tuftInst.setColorAt(i, tmpCol);
         });
+        if (tuftInst.instanceColor) tuftInst.instanceColor.needsUpdate = true;
         staticWorldGroup.add(tuftInst);
       }
 
       const pebbleCoords = [];
-      for (let i = 0; i < 620 && pebbleCoords.length < 450; i++) {
-        const px = 140 + nextRand() * (mapSize - 280);
-        const pz = 140 + nextRand() * (mapSize - 280);
+      for (let i = 0; i < 950 && pebbleCoords.length < 650; i++) {
+        const px = 120 + nextRand() * (mapSize - 240);
+        const pz = 120 + nextRand() * (mapSize - 240);
         if (isClearForGroundDetail(px, pz)) {
-          pebbleCoords.push({ x: px, z: pz, sx: 0.65 + nextRand() * 1.15, sz: 0.65 + nextRand() * 1.05, rot: nextRand() * Math.PI * 2 });
+          pebbleCoords.push({ x: px, z: pz, sx: 0.72 + nextRand() * 1.15, sz: 0.72 + nextRand() * 1.1, rot: nextRand() * Math.PI * 2 });
         }
       }
       if (pebbleCoords.length > 0) {
@@ -2102,11 +2209,9 @@ function Survival3DCanvas({
           let entry = crateMap.get(ob.id);
           if (!entry) {
             if (!inView) return; // Lazy create only when in view!
-            const mesh = new THREE.Mesh(crateGeo, crateMatFull);
-            mesh.castShadow = true;
-            mesh.receiveShadow = true;
-            dynamicGroup.add(mesh);
-            entry = { mesh, x: cx, z: cz, lastHp: ob.hp, shakeTimer: 0 };
+            const built = createDetailedCrateMesh(crateMatFull, crateFrameMat, crateBracketMat, unitBoxGeo);
+            dynamicGroup.add(built.group);
+            entry = { mesh: built.group, plankMeshes: built.plankMeshes, curMat: crateMatFull, x: cx, z: cz, lastHp: ob.hp, shakeTimer: 0 };
             crateMap.set(ob.id, entry);
           }
           entry.mesh.visible = inView;
@@ -2143,7 +2248,11 @@ function Survival3DCanvas({
             entry.mesh.scale.set(ob.w * scale, h, ob.h * scale);
           }
           entry.mesh.position.set(cx + jx, h / 2, cz + jz);
-          entry.mesh.material = hpRatio > 0.65 ? crateMatFull : hpRatio > 0.35 ? crateMatDamaged : crateMatCritical;
+          const targetCrateMat = hpRatio > 0.65 ? crateMatFull : hpRatio > 0.35 ? crateMatDamaged : crateMatCritical;
+          if (entry.curMat !== targetCrateMat) {
+            entry.curMat = targetCrateMat;
+            entry.plankMeshes.forEach(pm => { pm.material = targetCrateMat; });
+          }
         });
         for (const [id, entry] of crateMap.entries()) {
           if (!activeCrateIds.has(id)) {
@@ -2168,14 +2277,7 @@ function Survival3DCanvas({
           let entry = barrelMap.get(cob.id);
           if (!entry) {
             if (!inView) return; // Lazy create only when in view!
-            const grp = new THREE.Group();
-            const cyl = new THREE.Mesh(barrelGeo, barrelMat);
-            cyl.position.y = 22;
-            cyl.castShadow = true;
-            cyl.receiveShadow = true;
-            const cap = new THREE.Mesh(new THREE.CylinderGeometry(19.5, 19.5, 4, 12), barrelCapMat);
-            cap.position.y = 44;
-            grp.add(cyl, cap);
+            const grp = createDetailedBarrelMesh(barrelGeo, barrelRingGeo, barrelMat, barrelCapMat, barrelSteelRingMat);
             grp.position.set(cob.x, 0, cob.y);
             dynamicGroup.add(grp);
             entry = { mesh: grp, x: cob.x, z: cob.y };
@@ -3118,8 +3220,8 @@ function Survival3DCanvas({
       if (composerRT) composerRT.dispose();
       [grassTex, concreteTex, crateTex, barrelTex, floorTex, cobbleTex, dirtTex, asphaltTex, cloudWispTex, cloudShadowTex].forEach(t => t.dispose());
       [grassDetail, concreteDetail, crateDetail, containerDetail, barrelDetail, asphaltDetail].forEach(d => { d.bumpMap.dispose(); d.roughnessMap.dispose(); });
-      [crateMatFull, crateMatDamaged, crateMatCritical, cloudWispMat, cloudSelfInsideWispMat, cloudGroundShadowMat, smokeCoreMat, smokeSelfInsideMat, moteMat, birdMat, snowCapMat, containerFrameMat, grassTuftMat, pebbleMat].forEach(m => m.dispose());
-      [moteGeo, wingGeo, plankGeo, craterGeo, bulletCoreGeo, bulletTailGeo, sharedPineConeGeo, sharedCactusGeo, sharedGrassTuftGeo, sharedPebbleGeo].forEach(g => g.dispose());
+      [crateMatFull, crateMatDamaged, crateMatCritical, crateFrameMat, crateBracketMat, barrelSteelRingMat, cloudWispMat, cloudSelfInsideWispMat, cloudGroundShadowMat, smokeCoreMat, smokeSelfInsideMat, moteMat, birdMat, snowCapMat, containerFrameMat, grassTuftMat, pebbleMat].forEach(m => m.dispose());
+      [moteGeo, wingGeo, plankGeo, craterGeo, bulletCoreGeo, bulletTailGeo, sharedPineConeGeo, sharedCactusGeo, sharedGrassTuftGeo, sharedPebbleGeo, barrelRingGeo].forEach(g => g.dispose());
       treeCanopyMats.forEach(m => m.dispose());
       renderer.dispose();
       if (renderer.domElement.parentNode === container) {
