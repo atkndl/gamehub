@@ -3263,11 +3263,21 @@ function Survival3DCanvas({
         className="pointer-events-none fixed inset-0 z-10 transition-shadow duration-75"
       />
 
-      {/* Tactical 2D Minimap Overlay (Top Right) */}
-      <div className="pointer-events-none fixed top-4 right-4 z-20 rounded-xl overflow-hidden border-2 border-white/40 shadow-2xl bg-slate-950/85">
-        <canvas ref={minimapRef} width={144} height={144} className="block" />
-        <div className="absolute bottom-1 left-1.5 px-1.5 py-0.5 rounded bg-slate-900/85 text-[9px] font-black tracking-wider text-cyan-300 border border-cyan-500/40">
-          3D RADAR
+      {/* Tactical 2D Minimap Overlay (Top Right — 45° Chamfered Tactical Frame with Corner Brackets!) */}
+      <div className="pointer-events-none fixed top-3 right-3 sm:top-4 sm:right-4 z-20 font-hud">
+        <div className="hud-chamfer-radar p-[1.5px] bg-gradient-to-br from-cyan-400/80 via-white/30 to-amber-400/60 shadow-[0_10px_28px_rgba(0,0,0,0.72)]">
+          <div
+            className="hud-chamfer-radar hud-brackets relative overflow-hidden bg-[#060b14]/92"
+            style={{ '--hud-bracket': '#22d3ee' }}
+          >
+            <canvas ref={minimapRef} width={144} height={144} className="block" />
+            <div className="absolute bottom-0 left-0 right-0 px-2 py-0.5 bg-gradient-to-t from-[#04070f]/95 to-transparent flex items-center justify-between">
+              <span className="text-[9px] font-bold tracking-[0.18em] uppercase text-cyan-300 hud-text-shadow">
+                3D RADAR
+              </span>
+              <span className="w-1.5 h-1.5 bg-emerald-400 animate-pulse" />
+            </div>
+          </div>
         </div>
       </div>
     </div>

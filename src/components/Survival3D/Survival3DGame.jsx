@@ -419,279 +419,281 @@ export default function Survival3DGame() {
           onLeave={handleLeave}
           killfeed={killfeed}
           hideCenterDeathCard={isSpectating}
+          hasRadar
+          tacticalFeatures={features}
+          emoteMenuOpen={emoteMenuOpen}
+          onToggleEmoteMenu={() => setEmoteMenuOpen(prev => !prev)}
+          onTriggerEmote={triggerEmote}
         />
       )}
 
-      {/* IN-GAME PRE-DROP THEME PICKER & ROULETTE OVERLAY */}
+      {/* IN-GAME PRE-DROP THEME PICKER & ROULETTE OVERLAY (Tactical Chamfered Briefing Panel) */}
       {isThemeSelecting && (
-        <div className="fixed inset-0 z-30 flex items-center justify-center p-4 pointer-events-none">
-          <div className="w-full max-w-2xl bg-slate-950/90 border border-white/15 rounded-3xl p-5 sm:p-6 text-white shadow-2xl pointer-events-auto max-h-[88vh] overflow-y-auto">
-            <div className="flex items-center justify-between gap-3 mb-4">
-              <div className="flex items-center gap-3">
-                <div className="w-11 h-11 rounded-2xl bg-gradient-to-tr from-emerald-500 via-amber-500 to-sky-400 flex items-center justify-center text-2xl shadow-lg">
-                  🪂
+        <div className="fixed inset-0 z-30 flex items-center justify-center p-4 pointer-events-none font-hud">
+          <div className="w-full max-w-2xl hud-chamfer-lg p-[1.5px] bg-gradient-to-br from-amber-400/80 via-white/30 to-cyan-400/60 shadow-[0_24px_60px_rgba(0,0,0,0.85)] pointer-events-auto">
+            <div
+              className="hud-chamfer-lg hud-brackets bg-[#070c16]/94 p-5 sm:p-6 text-white max-h-[88vh] overflow-y-auto"
+              style={{ '--hud-bracket': '#fbbf24' }}
+            >
+              <div className="flex items-center justify-between gap-3 mb-4 pb-3 border-b border-white/15">
+                <div className="flex items-center gap-3">
+                  <div className="w-11 h-11 hud-chamfer-sm bg-gradient-to-tr from-emerald-500 via-amber-500 to-cyan-400 flex items-center justify-center text-2xl shadow-lg">
+                    🪂
+                  </div>
+                  <div>
+                    <div className="text-[10px] font-bold tracking-[0.2em] uppercase text-amber-400">
+                      OPERASYON BRİFİNGİ
+                    </div>
+                    <h1 className="font-hud font-bold text-lg sm:text-2xl tracking-wider uppercase leading-tight hud-text-shadow">
+                      SURVIVAL 3D — HARİTA TEMASI SEÇ
+                    </h1>
+                  </div>
                 </div>
-                <div>
-                  <h1 className="font-heading font-black text-xl sm:text-2xl tracking-tight leading-tight">
-                    Survival 3D — Harita Teması Seç
-                  </h1>
-                  <p className="text-xs text-slate-300">
-                    Savaş alanının atmosferini seç veya çarkı çevir — ardından herkes paraşütle atlayacak!
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={handleLeave}
-                className="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold text-slate-200 cursor-pointer shrink-0 transition"
-              >
-                Lobiye Dön
-              </button>
-            </div>
-
-            <div className="flex items-center justify-between mb-2.5">
-              <span className="text-[11px] font-black uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-                <span>Savaş Bölgesi Temaları:</span>
-              </span>
-              {isHost && (
                 <button
                   type="button"
-                  disabled={survivalPhase === 'roulette'}
-                  onClick={() => triggerSurvivalThemeRoulette(false)}
-                  className="px-3 py-1 rounded-xl bg-gradient-to-r from-amber-500 to-rose-500 hover:from-amber-400 hover:to-rose-400 text-white font-black text-[11px] flex items-center gap-1.5 shadow-md cursor-pointer transition disabled:opacity-50"
+                  onClick={handleLeave}
+                  className="hud-ghost-btn px-3 py-1.5 text-[11px] font-bold tracking-widest uppercase text-slate-200 hover:text-amber-300 cursor-pointer shrink-0"
                 >
-                  <Shuffle className={`w-3.5 h-3.5 ${survivalPhase === 'roulette' ? 'animate-spin' : ''}`} />
-                  <span>{survivalPhase === 'roulette' ? 'Seçiliyor...' : '🎲 Rastgele Çevir'}</span>
+                  LOBİ
                 </button>
+              </div>
+
+              <div className="flex items-center justify-between mb-3">
+                <span className="text-[11px] font-bold uppercase tracking-[0.16em] text-slate-400 flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+                  <span>SAVAŞ BÖLGESİ ATMOSFERİ</span>
+                </span>
+                {isHost && (
+                  <button
+                    type="button"
+                    disabled={survivalPhase === 'roulette'}
+                    onClick={() => triggerSurvivalThemeRoulette(false)}
+                    className="hud-skew cursor-pointer disabled:opacity-50"
+                  >
+                    <div className="hud-chamfer-sm bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 px-3 py-1 text-slate-950 font-bold text-[11px] tracking-wider uppercase shadow-md">
+                      <div className="hud-unskew flex items-center gap-1.5">
+                        <Shuffle className={`w-3.5 h-3.5 ${survivalPhase === 'roulette' ? 'animate-spin' : ''}`} />
+                        <span>{survivalPhase === 'roulette' ? 'SEÇİLİYOR...' : 'RASTGELE ÇEVİR'}</span>
+                      </div>
+                    </div>
+                  </button>
+                )}
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mb-5">
+                {SURVIVAL_THEME_IDS.map((tId, idx) => {
+                  const th = SURVIVAL_THEMES[tId];
+                  const isRouletteHit = survivalPhase === 'roulette' && rouletteHighlightIdx === idx;
+                  const isSelected = survivalPhase !== 'roulette' && activeThemeId === tId;
+                  return (
+                    <button
+                      key={tId}
+                      type="button"
+                      disabled={!isHost || survivalPhase === 'roulette'}
+                      onClick={() => setSurvivalTheme(tId)}
+                      className={`hud-chamfer p-[1.5px] text-left transition-all cursor-pointer ${
+                        isRouletteHit
+                          ? 'bg-yellow-300 scale-105 shadow-[0_0_24px_rgba(253,224,71,0.5)]'
+                          : isSelected
+                          ? 'bg-amber-400 shadow-[0_0_18px_rgba(251,191,36,0.35)]'
+                          : 'bg-white/15 hover:bg-white/40'
+                      }`}
+                    >
+                      <div className={`hud-chamfer p-3 h-full ${isSelected ? 'bg-[#121928]' : 'bg-[#0a101d]'}`}>
+                        <div className={`w-full h-1.5 bg-gradient-to-r ${th.bgClass} mb-2.5`} />
+                        <div className="text-2xl mb-1">{th.icon}</div>
+                        <div className="font-hud font-bold text-xs sm:text-sm tracking-wider uppercase text-white leading-tight">
+                          {th.name}
+                        </div>
+                        <div className="text-[10px] text-slate-400 leading-snug mt-1">{th.subtitle}</div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {isHost ? (
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-end gap-2.5 pt-3 border-t border-white/15">
+                  <button
+                    type="button"
+                    disabled={survivalPhase === 'roulette'}
+                    onClick={() => triggerSurvivalThemeRoulette(true)}
+                    className="hud-skew cursor-pointer disabled:opacity-50"
+                  >
+                    <div className="hud-chamfer-sm bg-fuchsia-600 hover:bg-fuchsia-500 px-4 py-2 text-white font-bold text-xs tracking-wider uppercase shadow-lg">
+                      <div className="hud-unskew flex items-center justify-center gap-1.5">
+                        <Shuffle className="w-4 h-4" />
+                        <span>RASTGELE TEMA İLE ATLA</span>
+                      </div>
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={survivalPhase === 'roulette'}
+                    onClick={() => launchSurvivalMatch()}
+                    className="hud-skew cursor-pointer active:scale-95 disabled:opacity-50"
+                  >
+                    <div className="hud-chamfer-sm bg-gradient-to-r from-amber-400 via-yellow-300 to-emerald-400 hover:brightness-110 px-6 py-2 text-slate-950 font-bold text-sm tracking-widest uppercase shadow-[0_0_24px_rgba(251,191,36,0.4)]">
+                      <div className="hud-unskew flex items-center justify-center gap-1.5">
+                        <Play className="w-4 h-4 fill-current" />
+                        <span>PARAŞÜTLE ATLA</span>
+                      </div>
+                    </div>
+                  </button>
+                </div>
+              ) : (
+                <div className="hud-chamfer-sm text-xs font-bold tracking-wider uppercase text-amber-300 bg-amber-500/10 border-l-2 border-amber-400 px-3 py-2 text-center">
+                  ODA SAHİBİ SAVAŞ HARİTASI TEMASINI SEÇİYOR...
+                </div>
               )}
             </div>
-
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mb-5">
-              {SURVIVAL_THEME_IDS.map((tId, idx) => {
-                const th = SURVIVAL_THEMES[tId];
-                const isRouletteHit = survivalPhase === 'roulette' && rouletteHighlightIdx === idx;
-                const isSelected = survivalPhase !== 'roulette' && activeThemeId === tId;
-                return (
-                  <button
-                    key={tId}
-                    type="button"
-                    disabled={!isHost || survivalPhase === 'roulette'}
-                    onClick={() => setSurvivalTheme(tId)}
-                    className={`relative p-3 rounded-2xl border-2 text-left transition-all cursor-pointer overflow-hidden ${
-                      isRouletteHit
-                        ? 'border-yellow-300 bg-yellow-400/25 scale-105 shadow-xl ring-2 ring-yellow-300'
-                        : isSelected
-                        ? 'border-cyan-400 bg-cyan-500/20 shadow-lg'
-                        : 'border-white/10 bg-white/5 hover:border-white/25'
-                    }`}
-                  >
-                    <div className={`w-full h-2.5 rounded-full bg-gradient-to-r ${th.bgClass} mb-2`} />
-                    <div className="text-2xl mb-1">{th.icon}</div>
-                    <div className="font-heading font-black text-xs sm:text-sm text-white leading-tight">{th.name}</div>
-                    <div className="text-[10px] text-slate-300 leading-tight mt-1">{th.subtitle}</div>
-                  </button>
-                );
-              })}
-            </div>
-
-            {isHost ? (
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-end gap-2 pt-3 border-t border-white/10">
-                <button
-                  type="button"
-                  disabled={survivalPhase === 'roulette'}
-                  onClick={() => triggerSurvivalThemeRoulette(true)}
-                  className="px-4 py-2.5 rounded-xl bg-fuchsia-600 hover:bg-fuchsia-500 text-white font-heading font-black text-xs flex items-center justify-center gap-1.5 shadow-lg cursor-pointer transition disabled:opacity-50"
-                >
-                  <Shuffle className="w-4 h-4" />
-                  <span>Rastgele Tema ile Atla</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={survivalPhase === 'roulette'}
-                  onClick={() => launchSurvivalMatch()}
-                  className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 hover:from-emerald-400 hover:to-cyan-400 text-slate-950 font-heading font-black text-sm flex items-center justify-center gap-1.5 shadow-xl cursor-pointer transition active:scale-95 disabled:opacity-50"
-                >
-                  <Play className="w-4 h-4 fill-current" />
-                  <span>🪂 Paraşütle Atla!</span>
-                </button>
-              </div>
-            ) : (
-              <div className="text-xs font-bold text-amber-300 bg-amber-500/10 border border-amber-400/30 px-3 py-2.5 rounded-xl text-center">
-                Oda sahibi savaş haritasının temasını seçiyor...
-              </div>
-            )}
           </div>
         </div>
       )}
 
-      {/* VICTORY LAP CELEBRATION BANNER (4.8s Winner Free-Roam before Leaderboard!) */}
+      {/* VICTORY LAP CELEBRATION BANNER (Chamfered Tactical Banner) */}
       {victoryPhase && !survivalGameOverData && (
-        <div className="fixed top-20 left-1/2 -translate-x-1/2 z-30 pointer-events-none animate-bounce-subtle">
-          <div className="px-6 py-3 rounded-3xl bg-gradient-to-r from-amber-500 via-yellow-400 to-amber-500 text-slate-950 border-2 border-white shadow-2xl shadow-amber-500/50 flex items-center gap-3">
-            <Trophy className="w-6 h-6 shrink-0" />
-            <div className="text-left">
-              <div className="font-heading font-black text-base sm:text-lg leading-tight">
-                {victoryPhase.winnerId === player?.id
-                  ? '🎉 ŞAMPİYON OLDUN! Zafer Turu!'
-                  : `🏆 ŞAMPİYON: ${victoryPhase.winnerAvatar || ''} ${victoryPhase.winnerName}`}
-              </div>
-              <div className="text-[11px] font-bold opacity-85">
-                Sıralama tablosu {Math.max(1, Math.ceil((victoryPhase.remainingMs || 0) / 1000))} sn içinde açılıyor...
+        <div className="fixed top-16 left-1/2 -translate-x-1/2 z-30 pointer-events-none font-hud">
+          <div className="hud-skew">
+            <div className="hud-chamfer p-[2px] bg-white shadow-[0_0_32px_rgba(251,191,36,0.65)]">
+              <div className="hud-chamfer bg-gradient-to-r from-amber-500 via-yellow-400 to-amber-500 px-6 py-2.5 text-slate-950 flex items-center gap-3">
+                <div className="hud-unskew flex items-center gap-3">
+                  <Trophy className="w-6 h-6 shrink-0" />
+                  <div className="text-left">
+                    <div className="font-hud font-bold text-base sm:text-lg tracking-wider uppercase leading-tight">
+                      {victoryPhase.winnerId === player?.id
+                        ? 'ŞAMPİYON OLDUN — ZAFER TURU'
+                        : `ŞAMPİYON: ${victoryPhase.winnerAvatar || ''} ${victoryPhase.winnerName}`}
+                    </div>
+                    <div className="text-[11px] font-bold tracking-wider uppercase opacity-85">
+                      SKOR TABLOSU {Math.max(1, Math.ceil((victoryPhase.remainingMs || 0) / 1000))} SN
+                    </div>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
         </div>
       )}
 
-      {/* PARACHUTE DROP-IN BANNER (Soft Match Start Descent!) */}
+      {/* PARACHUTE DROP-IN BANNER */}
       {!isThemeSelecting && myPlayer?.isParachuting && !victoryPhase && !survivalGameOverData && (
-        <div className="fixed top-20 left-1/2 -translate-x-1/2 z-30 pointer-events-none">
-          <div className="px-4 py-2 rounded-2xl bg-sky-600/95 text-white border border-sky-300/80 shadow-xl flex items-center gap-2 font-heading font-black text-xs sm:text-sm tracking-wide">
-            <span className="text-base">🪂</span>
-            <span>Paraşütle İniş Yapılıyor...</span>
-            <span className="text-[11px] font-bold text-sky-100 hidden sm:inline">• WASD ile hafif yön ver</span>
+        <div className="fixed top-16 left-1/2 -translate-x-1/2 z-30 pointer-events-none font-hud">
+          <div className="hud-skew">
+            <div className="hud-chamfer-sm p-[1px] bg-cyan-300/80 shadow-[0_0_20px_rgba(34,211,238,0.4)]">
+              <div className="hud-chamfer-sm bg-[#071928]/92 px-4 py-1.5 text-cyan-200">
+                <div className="hud-unskew flex items-center gap-2 text-xs font-bold tracking-widest uppercase hud-text-shadow">
+                  <span>🪂 PARAŞÜT İNİŞİ</span>
+                  <span className="text-slate-400 hidden sm:inline">//</span>
+                  <span className="text-amber-300 hidden sm:inline">WASD İLE YÖN VER</span>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       )}
 
       {/* AIRDROP / BOMBARDMENT LIVE EVENT BANNER */}
       {eventBanner && !victoryPhase && (
-        <div className="fixed top-20 left-1/2 -translate-x-1/2 z-30 pointer-events-none">
-          <div className={`px-5 py-2 rounded-2xl border-2 text-xs sm:text-sm font-black shadow-2xl flex items-center gap-2 ${
-            eventBanner.tone === 'red'
-              ? 'bg-red-600/95 border-red-300 text-white animate-pulse'
-              : 'bg-amber-500/95 border-yellow-200 text-slate-950'
-          }`}>
-            <AlertTriangle className="w-4 h-4 shrink-0" />
-            <span>{eventBanner.text}</span>
-          </div>
-        </div>
-      )}
-
-      {/* FREE-ROAM SPECTATOR CONTROL BAR (No backdrop-blur over WebGL -> cool GPU!) */}
-      {isSpectating && !victoryPhase && (
-        <div className="fixed top-20 left-1/2 -translate-x-1/2 z-30 pointer-events-auto flex items-center gap-2 px-4 py-2 rounded-2xl bg-slate-900/95 border border-cyan-400/50 text-white shadow-2xl">
-          <Eye className="w-4 h-4 text-cyan-400 shrink-0" />
-          <div className="text-xs font-bold">
-            <span className="text-cyan-300">İZLEYİCİ MODU:</span>{' '}
-            <span>{spectatorTargetName ? `Takip: ${spectatorTargetName}` : 'Serbest Gezinme (WASD + Scroll)'}</span>
-          </div>
-          <button
-            type="button"
-            onClick={cycleSpectatorTarget}
-            className="ml-2 px-2.5 py-1 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/35 border border-cyan-400/50 text-[11px] font-black text-cyan-200 cursor-pointer transition"
-          >
-            [Tab] Oyuncu İzle
-          </button>
-          {spectatorTargetName && (
-            <button
-              type="button"
-              onClick={handleSpectatorFreeRoam}
-              className="px-2.5 py-1 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-[11px] font-bold text-slate-200 cursor-pointer transition"
-            >
-              [Space] Serbest Gez
-            </button>
-          )}
-        </div>
-      )}
-
-      {/* SCOOTER RIDING HUD */}
-      {myScooter && myPlayer?.isAlive && (
-        <div className="fixed bottom-28 left-1/2 -translate-x-1/2 z-30 pointer-events-auto flex items-center gap-3 px-4 py-2 rounded-2xl bg-slate-900/95 border-2 border-amber-400/80 text-white shadow-xl">
-          <Bike className="w-5 h-5 text-amber-400" />
-          <div className="w-32">
-            <div className="flex justify-between text-[10px] font-black text-amber-300 mb-0.5">
-              <span>⚡ TURBO [SHIFT]</span>
-              <span>{Math.round(myScooter.boost || 0)}%</span>
-            </div>
-            <div className="h-2 rounded-full bg-slate-800 overflow-hidden">
-              <div
-                className="h-full bg-gradient-to-r from-amber-400 to-yellow-300 transition-all duration-75"
-                style={{ width: `${Math.max(0, Math.min(100, myScooter.boost || 0))}%` }}
-              />
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={() => sendInputWithAction({ action: 'scooter_bell' })}
-            className="px-2 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/40 text-[10px] font-black text-amber-200 cursor-pointer"
-          >
-            🔔 [B] Zil
-          </button>
-          <button
-            type="button"
-            onClick={() => sendInputWithAction({ action: 'toggle_scooter' })}
-            className="px-2 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/40 text-[10px] font-black text-rose-200 cursor-pointer"
-          >
-            [E / Space] İn
-          </button>
-        </div>
-      )}
-
-      {/* COMPACT TACTICAL GADGETS & EMOTE BAR (Smoke [Q], Shock [X], Emote [T]) */}
-      {myPlayer?.isAlive && (features.tacticalGrenades !== false || features.audioAndEmotes !== false) && (
-        <div className="fixed bottom-28 right-4 z-30 pointer-events-auto flex items-center gap-1.5">
-          {features.tacticalGrenades !== false && (
-            <>
-              <button
-                type="button"
-                onClick={() => handleSwitchSlot(myPlayer.activeSlot === 'smoke' ? 'primary' : 'smoke')}
-                className={`px-2.5 py-1.5 rounded-xl border text-xs font-black shadow-lg transition cursor-pointer flex items-center gap-1.5 ${
-                  myPlayer.activeSlot === 'smoke'
-                    ? 'bg-slate-200 text-slate-900 border-white ring-2 ring-white/60'
-                    : 'bg-slate-900/92 hover:bg-slate-800 border-slate-700 text-slate-200'
-                }`}
-                title="Sis Bombası [Tuş: Q]"
-              >
-                <span>🌫️</span>
-                <span>[Q] Sis</span>
-                <span className="font-mono text-amber-400">x{myPlayer.smokeGrenades || 0}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => handleSwitchSlot(myPlayer.activeSlot === 'impulse' ? 'primary' : 'impulse')}
-                className={`px-2.5 py-1.5 rounded-xl border text-xs font-black shadow-lg transition cursor-pointer flex items-center gap-1.5 ${
-                  myPlayer.activeSlot === 'impulse'
-                    ? 'bg-cyan-400 text-slate-950 border-cyan-200 ring-2 ring-cyan-300/60'
-                    : 'bg-slate-900/92 hover:bg-slate-800 border-slate-700 text-cyan-200'
-                }`}
-                title="Şok / İtme Bombası [Tuş: X]"
-              >
-                <span>⚡</span>
-                <span>[X] Şok</span>
-                <span className="font-mono text-cyan-300">x{myPlayer.impulseGrenades || 0}</span>
-              </button>
-            </>
-          )}
-
-          {features.audioAndEmotes !== false && (
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => setEmoteMenuOpen(prev => !prev)}
-                className="px-2.5 py-1.5 rounded-xl bg-slate-900/92 hover:bg-slate-800 border border-amber-400/50 text-xs font-black text-amber-300 shadow-lg transition cursor-pointer flex items-center gap-1"
-                title="Tepki / Emote Gönder [Tuş: T]"
-              >
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>[T]</span>
-              </button>
-              {emoteMenuOpen && (
-                <div className="absolute bottom-11 right-0 flex gap-1.5 p-1.5 rounded-2xl bg-slate-900/95 border border-amber-400/50 shadow-2xl">
-                  {SURVIVAL_EMOTES.map(em => (
-                    <button
-                      key={em.id}
-                      type="button"
-                      onClick={() => triggerEmote(em.id)}
-                      className="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-amber-500/25 border border-slate-700 hover:border-amber-400 text-xs font-bold text-white whitespace-nowrap cursor-pointer transition"
-                    >
-                      {em.icon} {em.label}
-                    </button>
-                  ))}
+        <div className="fixed top-16 left-1/2 -translate-x-1/2 z-30 pointer-events-none font-hud">
+          <div className="hud-skew">
+            <div className={`hud-chamfer-sm p-[1.5px] shadow-2xl ${eventBanner.tone === 'red' ? 'bg-red-300' : 'bg-yellow-200'}`}>
+              <div className={`hud-chamfer-sm px-5 py-1.5 text-xs sm:text-sm font-bold tracking-wider uppercase ${
+                eventBanner.tone === 'red'
+                  ? 'bg-red-700/95 text-white animate-pulse'
+                  : 'bg-amber-500/95 text-slate-950'
+              }`}>
+                <div className="hud-unskew flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 shrink-0" />
+                  <span>{eventBanner.text}</span>
                 </div>
-              )}
+              </div>
             </div>
-          )}
+          </div>
+        </div>
+      )}
+
+      {/* FREE-ROAM SPECTATOR CONTROL BAR */}
+      {isSpectating && !victoryPhase && (
+        <div className="fixed top-16 left-1/2 -translate-x-1/2 z-30 pointer-events-auto font-hud">
+          <div className="hud-skew">
+            <div className="hud-chamfer-sm p-[1px] bg-cyan-400/70 shadow-2xl">
+              <div className="hud-chamfer-sm bg-[#070e1c]/92 px-4 py-1.5 text-white">
+                <div className="hud-unskew flex items-center gap-2.5 text-xs font-bold tracking-wider uppercase">
+                  <Eye className="w-4 h-4 text-cyan-400 shrink-0" />
+                  <span className="text-cyan-300">İZLEYİCİ:</span>
+                  <span className="text-white">{spectatorTargetName ? spectatorTargetName : 'SERBEST KAMERA'}</span>
+                  <button
+                    type="button"
+                    onClick={cycleSpectatorTarget}
+                    className="ml-1 flex items-center gap-1 text-[10px] text-cyan-200 hover:text-white cursor-pointer"
+                  >
+                    <span className="hud-keycap hud-keycap-cyan">TAB</span>
+                    <span>TAKİP</span>
+                  </button>
+                  {spectatorTargetName && (
+                    <button
+                      type="button"
+                      onClick={handleSpectatorFreeRoam}
+                      className="flex items-center gap-1 text-[10px] text-slate-300 hover:text-white cursor-pointer"
+                    >
+                      <span className="hud-keycap">SPC</span>
+                      <span>SERBEST</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* SCOOTER RIDING HUD (Segmented Yellow-Orange Boost + Mechanical Keycaps) */}
+      {myScooter && myPlayer?.isAlive && (
+        <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-30 pointer-events-auto font-hud">
+          <div className="hud-skew">
+            <div className="hud-chamfer p-[1.5px] bg-amber-400/85 shadow-[0_8px_24px_rgba(0,0,0,0.6)]">
+              <div className="hud-chamfer bg-[#080d18]/92 px-4 py-2 text-white">
+                <div className="hud-unskew flex items-center gap-3">
+                  <Bike className="w-5 h-5 text-amber-400" />
+                  <div className="w-36">
+                    <div className="flex justify-between items-center text-[10px] font-bold tracking-wider uppercase text-amber-300 mb-0.5">
+                      <span className="flex items-center gap-1">
+                        <span className="hud-keycap hud-keycap-active">SHIFT</span>
+                        <span>TURBO</span>
+                      </span>
+                      <span className="font-hud-num text-xl leading-none text-amber-300">
+                        {Math.round(myScooter.boost || 0)}%
+                      </span>
+                    </div>
+                    <div className="relative h-2 bg-[#04070e] border border-amber-400/30 overflow-hidden">
+                      <div
+                        className="h-full bg-gradient-to-r from-orange-500 via-amber-400 to-yellow-300 transition-all duration-75"
+                        style={{ width: `${Math.max(0, Math.min(100, myScooter.boost || 0))}%` }}
+                      />
+                      <div className="absolute inset-0 hud-seg-grid-10 pointer-events-none" />
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => sendInputWithAction({ action: 'scooter_bell' })}
+                    className="flex items-center gap-1 text-[10px] font-bold uppercase text-amber-200 hover:text-white cursor-pointer"
+                  >
+                    <span className="hud-keycap">B</span>
+                    <span>ZİL</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => sendInputWithAction({ action: 'toggle_scooter' })}
+                    className="flex items-center gap-1 text-[10px] font-bold uppercase text-rose-300 hover:text-white cursor-pointer"
+                  >
+                    <span className="hud-keycap">F</span>
+                    <span>İN</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
       )}
 
@@ -705,14 +707,14 @@ export default function Survival3DGame() {
         onPickup={handlePickup}
       />
 
-      {/* Floating Chat, Voice & SFX Mute Controls */}
-      <div className="absolute top-16 left-3 sm:left-5 z-30 pointer-events-auto">
+      {/* TOP-LEFT MINIMALIST TACTICAL CONTROLS (Icon + Thin-Line Tag — Zero Heavy Dark Bubbles!) */}
+      <div className="absolute top-[52px] left-3 sm:left-4 z-30 pointer-events-auto font-hud">
         {isChatOpen ? (
           <div className="w-72 sm:w-80 shadow-2xl relative animate-in fade-in zoom-in-95">
             <button
               type="button"
               onClick={() => setIsChatOpen(false)}
-              className="absolute -top-2.5 -right-2.5 z-20 p-1.5 rounded-full bg-slate-800 hover:bg-slate-700 text-white border border-slate-600 cursor-pointer transition shadow-lg"
+              className="hud-chamfer-sm absolute -top-2 -right-2 z-20 p-1.5 bg-slate-900 hover:bg-rose-600 text-white border border-white/30 cursor-pointer transition shadow-lg"
               title="Sohbeti Kapat"
             >
               <X className="w-3.5 h-3.5" />
@@ -720,7 +722,7 @@ export default function Survival3DGame() {
             <LiveChat title="Oda Sohbeti" />
           </div>
         ) : (
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1">
             <button
               type="button"
               onClick={() => {
@@ -728,20 +730,21 @@ export default function Survival3DGame() {
                 syncInput(true);
                 setIsChatOpen(true);
               }}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900/92 hover:bg-slate-800 border border-slate-700/80 text-xs font-bold text-white shadow-md transition active:scale-95 cursor-pointer"
+              className="hud-ghost-btn px-2 py-1 flex items-center gap-1.5 text-[10px] font-bold tracking-widest uppercase text-slate-200 hover:text-amber-300 cursor-pointer active:scale-95"
+              title="Oda Sohbeti"
             >
               <MessageCircle className="w-3.5 h-3.5 text-emerald-400" />
-              <span>Sohbet</span>
+              <span className="hud-text-shadow">SOHBET</span>
             </button>
 
             <button
               type="button"
               onClick={toggleMic}
               title={micEnabled ? 'Mikrofon Açık — Kapat' : 'Mikrofon Kapalı — Aç'}
-              className={`p-1.5 rounded-xl border shadow-md transition active:scale-95 cursor-pointer ${
+              className={`hud-ghost-btn p-1.5 cursor-pointer active:scale-95 ${
                 micEnabled
-                  ? `bg-emerald-500/95 hover:bg-emerald-600 border-emerald-400 text-white ${isSelfSpeaking ? 'ring-2 ring-emerald-300' : ''}`
-                  : 'bg-slate-900/92 hover:bg-slate-800 border-slate-700/80 text-slate-300'
+                  ? `text-emerald-300 !border-b-emerald-400 ${isSelfSpeaking ? '!bg-emerald-500/30' : ''}`
+                  : 'text-slate-300'
               }`}
             >
               {micEnabled ? <Mic className="w-3.5 h-3.5" /> : <MicOff className="w-3.5 h-3.5" />}
@@ -751,10 +754,8 @@ export default function Survival3DGame() {
               type="button"
               onClick={toggleSpeaker}
               title={speakerEnabled ? 'Sesli Sohbet Sesi Açık — Kapat' : 'Sesli Sohbet Sesi Kapalı — Aç'}
-              className={`p-1.5 rounded-xl border shadow-md transition active:scale-95 cursor-pointer ${
-                speakerEnabled
-                  ? 'bg-slate-900/92 hover:bg-slate-800 border-slate-700/80 text-sky-400'
-                  : 'bg-rose-500/95 hover:bg-rose-600 border-rose-400 text-white'
+              className={`hud-ghost-btn p-1.5 cursor-pointer active:scale-95 ${
+                speakerEnabled ? 'text-sky-300' : 'text-rose-400 !border-b-rose-500'
               }`}
             >
               {speakerEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
@@ -765,30 +766,27 @@ export default function Survival3DGame() {
                 type="button"
                 onClick={() => setSfxMuted(m => !m)}
                 title={sfxMuted ? 'Oyun Ses Efektleri Kapalı — Aç' : 'Oyun Ses Efektleri Açık — Kapat'}
-                className={`p-1.5 rounded-xl border shadow-md transition active:scale-95 cursor-pointer ${
-                  sfxMuted
-                    ? 'bg-slate-800/95 border-slate-600 text-slate-500 line-through'
-                    : 'bg-slate-900/92 hover:bg-slate-800 border-slate-700/80 text-amber-400'
+                className={`hud-ghost-btn p-1.5 cursor-pointer active:scale-95 ${
+                  sfxMuted ? 'text-slate-500 line-through' : 'text-amber-300'
                 }`}
               >
                 <Music className="w-3.5 h-3.5" />
               </button>
             )}
 
-            {/* 1-Click GPU Quality / Thermal Mode Switcher (Auto-defaults to Cool/Serin on Safari!) */}
             <button
               type="button"
               onClick={cycleQuality}
               title="Grafik & Isınma Modunu Değiştir (Serin / Dengeli / Yüksek)"
-              className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-black shadow-md transition active:scale-95 cursor-pointer ${
+              className={`hud-ghost-btn px-2 py-1 text-[10px] font-bold tracking-widest uppercase cursor-pointer active:scale-95 hud-text-shadow ${
                 quality === 'performance'
-                  ? 'bg-emerald-950/95 border-emerald-400/70 text-emerald-300'
+                  ? 'text-emerald-300 !border-b-emerald-400'
                   : quality === 'balanced'
-                  ? 'bg-slate-900/92 border-cyan-400/60 text-cyan-300'
-                  : 'bg-amber-950/95 border-amber-400/70 text-amber-300'
+                  ? 'text-cyan-300 !border-b-cyan-400'
+                  : 'text-amber-300 !border-b-amber-400'
               }`}
             >
-              {quality === 'performance' ? '⚡ Serin' : quality === 'balanced' ? '✨ Dengeli' : '💎 Yüksek'}
+              {quality === 'performance' ? 'SERİN' : quality === 'balanced' ? 'DENGELİ' : 'YÜKSEK'}
             </button>
           </div>
         )}
