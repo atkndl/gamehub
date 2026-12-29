@@ -47,12 +47,12 @@ function makeSampleSilhouetteSvg(hairVariant = 0) {
 }
 
 export function createStarterSet() {
-  const now = Date.now();
   return {
     id: 'starter-yilbasi-2026',
     name: 'Örnek Ofis Yılbaşı Seti 🎄',
     description: 'Hemen denemek için hazır örnek set — Panelden düzenleyebilir veya yeni set oluşturabilirsin!',
-    updatedAt: now,
+    // Fixed old baseline timestamp so any user edit ALWAYS wins over default starter set after restarts!
+    updatedAt: 1700000000000,
     roster: ['Ahmet', 'Ayşe', 'Mehmet', 'Zeynep', 'Can', 'Elif', 'Burak', 'Selin'],
     whoAmI: [
       {

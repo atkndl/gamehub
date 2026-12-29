@@ -5,7 +5,8 @@ import {
   Delete, ChevronRight, RotateCcw, Users, X, Play, History
 } from 'lucide-react';
 import { useGame } from '../../context/GameContext';
-import { syncAndFetchOfficeSets } from '../../utils/officePartyClientStore';
+import { socket } from '../../socket';
+import { syncAndFetchOfficeSets, mirrorServerSetsLocally } from '../../utils/officePartyClientStore';
 
 const TR_KEY_ROWS = [
   ['E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P', 'Ğ', 'Ü'],
@@ -70,12 +71,22 @@ export default function OfficePartyGame({ onOpenAdminPanel }) {
   const op = officePartyState;
   const session = op?.session || null;
 
-  // Hydrate office sets & ensure sync with server on mount
+  // Hydrate office sets, ensure sync with server & subscribe to live cross-device set updates!
   useEffect(() => {
     requestOfficeSync();
     syncAndFetchOfficeSets().then(list => {
       setAvailableSets(list);
     });
+    const onSetsUpdated = (remoteSets) => {
+      if (Array.isArray(remoteSets) && remoteSets.length > 0) {
+        mirrorServerSetsLocally(remoteSets).catch(() => {});
+        setAvailableSets(remoteSets);
+      }
+    };
+    socket.on('office_sets_updated', onSetsUpdated);
+    return () => {
+      socket.off('office_sets_updated', onSetsUpdated);
+    };
   }, [requestOfficeSync]);
 
   // Countdown timer for Ben Kimim / Ben Kimim Resimli

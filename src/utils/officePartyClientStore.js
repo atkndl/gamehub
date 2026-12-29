@@ -69,11 +69,16 @@ async function idbDelete(id) {
  */
 export async function syncAndFetchOfficeSets() {
   let serverSets = [];
+  let serverReached = false;
   try {
-    const res = await fetch(`${API_BASE}/api/office-party/sets?full=1`);
+    const res = await fetch(`${API_BASE}/api/office-party/sets?full=1&_t=${Date.now()}`, {
+      cache: 'no-store',
+      headers: { 'Cache-Control': 'no-cache' }
+    });
     const data = await res.json();
     if (data?.success && Array.isArray(data.sets)) {
       serverSets = data.sets;
+      serverReached = true;
     }
   } catch (err) {
     console.warn('[OfficePartyClient] Server fetch failed, using local backup:', err);
@@ -90,7 +95,7 @@ export async function syncAndFetchOfficeSets() {
     const srv = mergedMap.get(loc.id);
     if (!srv || (loc.updatedAt || 0) > (srv.updatedAt || 0)) {
       mergedMap.set(loc.id, loc);
-      toReupload.push(loc);
+      if (serverReached) toReupload.push(loc);
     }
   }
 
@@ -102,11 +107,12 @@ export async function syncAndFetchOfficeSets() {
     }
   }
 
-  // Silently re-upload any locally-saved sets missing from server
+  // Silently re-upload any locally-saved sets missing or older on server
   for (const item of toReupload) {
     try {
       await fetch(`${API_BASE}/api/office-party/sets`, {
         method: 'POST',
+        cache: 'no-store',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(item)
       });
@@ -114,6 +120,13 @@ export async function syncAndFetchOfficeSets() {
   }
 
   return Array.from(mergedMap.values()).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+}
+
+export async function mirrorServerSetsLocally(sets = []) {
+  if (!Array.isArray(sets)) return;
+  for (const s of sets) {
+    if (s?.id) await idbPut(s);
+  }
 }
 
 export async function saveOfficeSet(setObj) {

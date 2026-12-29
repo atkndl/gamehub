@@ -8,9 +8,11 @@ import {
   syncAndFetchOfficeSets,
   saveOfficeSet,
   removeOfficeSet,
+  mirrorServerSetsLocally,
   processPortraitFile,
   regenerateSilhouetteFromPhoto
 } from '../../utils/officePartyClientStore';
+import { socket } from '../../socket';
 
 const TABS = [
   { id: 'roster', label: 'Kadro', icon: Users },
@@ -68,6 +70,9 @@ export default function OfficeAdminPanel({ onBack }) {
 
   const importFileRef = useRef(null);
   const photoInputRef = useRef(null);
+  const autoSaveTimerRef = useRef(null);
+  const draftRef = useRef(null);
+  draftRef.current = draft;
 
   const flash = (msg, tone = 'ok') => {
     setStatusMsg({ msg, tone });
@@ -96,28 +101,23 @@ export default function OfficeAdminPanel({ onBack }) {
       .finally(() => {
         if (alive) setLoading(false);
       });
-    return () => { alive = false; };
+
+    // Live cross-device sync when another device updates a set!
+    const handleRemoteSetsUpdated = (remoteSets) => {
+      if (!alive || !Array.isArray(remoteSets) || remoteSets.length === 0) return;
+      mirrorServerSetsLocally(remoteSets).catch(() => {});
+      setSets(remoteSets);
+    };
+    socket.on('office_sets_updated', handleRemoteSetsUpdated);
+
+    return () => {
+      alive = false;
+      clearTimeout(autoSaveTimerRef.current);
+      socket.off('office_sets_updated', handleRemoteSetsUpdated);
+    };
   }, []);
 
-  const updateDraft = (updater) => {
-    setDraft(prev => {
-      if (!prev) return prev;
-      const next = typeof updater === 'function' ? updater(prev) : updater;
-      return next;
-    });
-    setDirty(true);
-  };
-
-  const handleSelectSet = (id) => {
-    const found = sets.find(s => s.id === id);
-    if (!found) return;
-    setSelectedSetId(id);
-    setDraft(structuredClone(found));
-    setDirty(false);
-  };
-
-  const handleSave = async (customSet = null) => {
-    const target = customSet || draft;
+  const persistSet = async (target, silent = false) => {
     if (!target) return;
     setSaving(true);
     try {
@@ -128,13 +128,48 @@ export default function OfficeAdminPanel({ onBack }) {
         return next.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
       });
       setSelectedSetId(saved.id);
-      setDraft(structuredClone(saved));
       setDirty(false);
-      flash('Kaydedildi! Artık tüm odalarda anında seçilebilir ✅');
+      if (!silent) flash('Tüm cihazlara kaydedildi ✅');
     } catch (err) {
-      flash(err.message || 'Kaydederken hata oluştu', 'err');
+      flash(err.message || 'Sunucuya kaydedilemedi — bağlantıyı kontrol et!', 'err');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const updateDraft = (updater) => {
+    setDraft(prev => {
+      if (!prev) return prev;
+      const next = typeof updater === 'function' ? updater(prev) : updater;
+      // Schedule automatic background save to server so you NEVER lose changes across devices!
+      clearTimeout(autoSaveTimerRef.current);
+      autoSaveTimerRef.current = setTimeout(() => {
+        persistSet(next, true);
+      }, 550);
+      return next;
+    });
+    setDirty(true);
+  };
+
+  const handleSelectSet = (id) => {
+    clearTimeout(autoSaveTimerRef.current);
+    if (dirty && draftRef.current) {
+      persistSet(draftRef.current, true);
+    }
+    const found = sets.find(s => s.id === id);
+    if (!found) return;
+    setSelectedSetId(id);
+    setDraft(structuredClone(found));
+    setDirty(false);
+  };
+
+  const handleSave = async (customSet = null) => {
+    clearTimeout(autoSaveTimerRef.current);
+    const target = customSet || draft;
+    if (!target) return;
+    await persistSet(target, false);
+    if (customSet) {
+      setDraft(structuredClone(customSet));
     }
   };
 

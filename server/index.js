@@ -122,19 +122,29 @@ app.get('/api/tdk/:word', async (req, res) => {
 });
 
 // ==================== OFİS YILBAŞI ÖZEL — PERSISTENT GAME SET REST API ====================
+const setNoCacheHeaders = (res) => {
+  res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  res.set('Pragma', 'no-cache');
+  res.set('Expires', '0');
+};
+
 app.get('/api/office-party/sets', (req, res) => {
+  setNoCacheHeaders(res);
   const includeFull = req.query.full === '1' || req.query.full === 'true';
   res.json({ success: true, sets: listOfficeSets(includeFull) });
 });
 
 app.get('/api/office-party/sets/:id', (req, res) => {
+  setNoCacheHeaders(res);
   const setObj = getOfficeSet(req.params.id);
   res.json({ success: true, set: setObj });
 });
 
 app.post('/api/office-party/sets', async (req, res) => {
+  setNoCacheHeaders(res);
   try {
     const saved = await upsertOfficeSet(req.body || {});
+    io.emit('office_sets_updated', listOfficeSets(true));
     res.json({ success: true, set: saved });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
@@ -142,8 +152,10 @@ app.post('/api/office-party/sets', async (req, res) => {
 });
 
 app.put('/api/office-party/sets/:id', async (req, res) => {
+  setNoCacheHeaders(res);
   try {
     const saved = await upsertOfficeSet({ ...(req.body || {}), id: req.params.id });
+    io.emit('office_sets_updated', listOfficeSets(true));
     res.json({ success: true, set: saved });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
@@ -151,8 +163,10 @@ app.put('/api/office-party/sets/:id', async (req, res) => {
 });
 
 app.delete('/api/office-party/sets/:id', async (req, res) => {
+  setNoCacheHeaders(res);
   try {
     const ok = await deleteOfficeSet(req.params.id);
+    io.emit('office_sets_updated', listOfficeSets(true));
     res.json({ success: ok });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });

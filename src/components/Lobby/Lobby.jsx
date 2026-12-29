@@ -7,7 +7,8 @@ import SnakeClassModal, { SNAKE_CLASSES } from '../Snake/SnakeClassModal';
 import SurvivalConfigModal from '../Survival/SurvivalConfigModal';
 import RacingConfigModal from '../Racing/RacingConfigModal';
 import LiveChat from '../Common/LiveChat';
-import { syncAndFetchOfficeSets } from '../../utils/officePartyClientStore';
+import { socket } from '../../socket';
+import { syncAndFetchOfficeSets, mirrorServerSetsLocally } from '../../utils/officePartyClientStore';
 import { Copy, Check, Share2, Play, Users, Crown, Settings2, CheckCircle2, Sparkles, Zap, Flame, Snowflake, Shield, Mic, VolumeX } from 'lucide-react';
 
 export default function Lobby({ onOpenAdminPanel }) {
@@ -21,7 +22,7 @@ export default function Lobby({ onOpenAdminPanel }) {
   const [survivalModalOpen, setSurvivalModalOpen] = useState(false);
   const [racingModalOpen, setRacingModalOpen] = useState(false);
 
-  // Preload 3D game bundles & sync Office Party Sets while in Lobby!
+  // Preload 3D game bundles & sync Office Party Sets (+ live cross-device updates!) while in Lobby
   useEffect(() => {
     import('../Survival3D/Survival3DGame').catch(() => {});
     import('../Wipeout/WipeoutGame').catch(() => {});
@@ -31,6 +32,16 @@ export default function Lobby({ onOpenAdminPanel }) {
         setSelectedOfficeSetId(prev => prev || room?.officeParty?.selectedSetId || list[0].id);
       }
     });
+    const onSetsUpdated = (remoteSets) => {
+      if (Array.isArray(remoteSets) && remoteSets.length > 0) {
+        mirrorServerSetsLocally(remoteSets).catch(() => {});
+        setOfficeSets(remoteSets);
+      }
+    };
+    socket.on('office_sets_updated', onSetsUpdated);
+    return () => {
+      socket.off('office_sets_updated', onSetsUpdated);
+    };
   }, [room?.officeParty?.selectedSetId]);
 
   if (!room) return null;
