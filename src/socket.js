@@ -10,6 +10,8 @@ const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || (window.location.port === 
       ? 'https://gamehub-jn9f.onrender.com'
       : '/'));
 
+export const API_BASE = SOCKET_URL === '/' ? '' : SOCKET_URL.replace(/\/$/, '');
+
 export const socket = io(SOCKET_URL, {
   autoConnect: true,
   transports: ['websocket', 'polling'],

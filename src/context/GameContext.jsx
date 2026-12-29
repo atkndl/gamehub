@@ -21,6 +21,7 @@ export function GameProvider({ children }) {
   const [racingState, setRacingState] = useState(null);
   const [racingGameOverData, setRacingGameOverData] = useState(null);
   const [wipeoutState, setWipeoutState] = useState(null);
+  const [officePartyState, setOfficePartyState] = useState(null);
   const wipeoutStateRef = useRef(null);
   const wipeoutStaticRef = useRef(null);
   const lastWipeoutHudSyncRef = useRef(0);
@@ -390,6 +391,10 @@ export function GameProvider({ children }) {
       } catch (e) {}
     }
 
+    function handleOfficePartyState(st) {
+      setOfficePartyState(st);
+    }
+
     socket.on('room_updated', handleRoomUpdated);
     socket.on('game_started', handleGameStarted);
     socket.on('opponent_updated', handleOpponentUpdated);
@@ -411,6 +416,7 @@ export function GameProvider({ children }) {
     socket.on('wipeout_static', handleWipeoutStatic);
     socket.on('wipeout_state', handleWipeoutState);
     socket.on('wipeout_events', handleWipeoutEvents);
+    socket.on('office_party_state', handleOfficePartyState);
     socket.on('lobby_returned', handleLobbyReturned);
     socket.on('chat_received', handleChatReceived);
 
@@ -436,6 +442,7 @@ export function GameProvider({ children }) {
       socket.off('wipeout_static', handleWipeoutStatic);
       socket.off('wipeout_state', handleWipeoutState);
       socket.off('wipeout_events', handleWipeoutEvents);
+      socket.off('office_party_state', handleOfficePartyState);
       socket.off('lobby_returned', handleLobbyReturned);
       socket.off('chat_received', handleChatReceived);
     };
@@ -762,6 +769,76 @@ export function GameProvider({ children }) {
     socket.emit('wipeout_input', inputData);
   }, []);
 
+  // Ofis Yılbaşı Özel Actions
+  const enterOfficeParty = useCallback((setId = null) => {
+    return new Promise((resolve, reject) => {
+      socket.emit('office_enter_hub', { setId }, (res) => {
+        if (res && res.success) resolve(true);
+        else {
+          showToast(res?.error || 'Ofis Yılbaşı Özel başlatılamadı');
+          reject(new Error(res?.error));
+        }
+      });
+    });
+  }, [showToast]);
+
+  const selectOfficeSet = useCallback((setId) => {
+    socket.emit('office_select_set', { setId }, (res) => {
+      if (res && !res.success) showToast(res.error || 'Set seçilemedi');
+    });
+  }, [showToast]);
+
+  const startOfficeMiniGame = useCallback((miniGame, options = {}) => {
+    return new Promise((resolve, reject) => {
+      socket.emit('office_start_minigame', { miniGame, options }, (res) => {
+        if (res && res.success) resolve(true);
+        else {
+          showToast(res?.error || 'Oyun başlatılamadı');
+          reject(new Error(res?.error));
+        }
+      });
+    });
+  }, [showToast]);
+
+  const submitOfficeTrivia = useCallback((optionIndex) => {
+    socket.emit('office_submit_answer', { optionIndex }, (res) => {
+      if (res && !res.success) showToast(res.error || 'Cevap gönderilemedi');
+    });
+  }, [showToast]);
+
+  const submitOfficeWordlairon = useCallback((guess) => {
+    return new Promise((resolve) => {
+      socket.emit('office_wordlairon_guess', { guess }, (res) => {
+        resolve(res || { success: false, error: 'Bağlantı hatası' });
+      });
+    });
+  }, []);
+
+  const submitOfficeAwardVote = useCallback((candidateName) => {
+    socket.emit('office_submit_vote', { candidateName }, (res) => {
+      if (res && !res.success) showToast(res.error || 'Oy gönderilemedi');
+    });
+  }, [showToast]);
+
+  const advanceOfficePhase = useCallback(() => {
+    socket.emit('office_advance_phase', null, (res) => {
+      if (res && !res.success) showToast(res.error || 'İlerletilemedi');
+    });
+  }, [showToast]);
+
+  const backOfficeToHub = useCallback(() => {
+    socket.emit('office_back_to_hub');
+  }, []);
+
+  const resetOfficeScores = useCallback(() => {
+    socket.emit('office_reset_scores');
+    showToast('Oda skorları sıfırlandı.');
+  }, [showToast]);
+
+  const requestOfficeSync = useCallback(() => {
+    socket.emit('office_request_sync');
+  }, []);
+
   return (
     <GameContext.Provider
       value={{
@@ -787,6 +864,7 @@ export function GameProvider({ children }) {
         wipeoutState,
         wipeoutStateRef,
         wipeoutStaticRef,
+        officePartyState,
         toastMessage,
         showToast,
         createRoom,
@@ -828,7 +906,17 @@ export function GameProvider({ children }) {
         triggerWipeoutRoulette,
         launchWipeoutRace,
         returnWipeoutToSetup,
-        sendWipeoutInput
+        sendWipeoutInput,
+        enterOfficeParty,
+        selectOfficeSet,
+        startOfficeMiniGame,
+        submitOfficeTrivia,
+        submitOfficeWordlairon,
+        submitOfficeAwardVote,
+        advanceOfficePhase,
+        backOfficeToHub,
+        resetOfficeScores,
+        requestOfficeSync
       }}
     >
       {children}

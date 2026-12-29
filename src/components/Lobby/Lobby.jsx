@@ -7,22 +7,31 @@ import SnakeClassModal, { SNAKE_CLASSES } from '../Snake/SnakeClassModal';
 import SurvivalConfigModal from '../Survival/SurvivalConfigModal';
 import RacingConfigModal from '../Racing/RacingConfigModal';
 import LiveChat from '../Common/LiveChat';
+import { syncAndFetchOfficeSets } from '../../utils/officePartyClientStore';
 import { Copy, Check, Share2, Play, Users, Crown, Settings2, CheckCircle2, Sparkles, Zap, Flame, Snowflake, Shield, Mic, VolumeX } from 'lucide-react';
 
-export default function Lobby() {
-  const { room, player, showToast, updateProfile, updateWordleConfig, startWordle, startSnake, startSurvival, startLiarsBar, startRacing, startWipeout, selectGame } = useGame();
+export default function Lobby({ onOpenAdminPanel }) {
+  const { room, player, showToast, updateProfile, updateWordleConfig, startWordle, startSnake, startSurvival, startLiarsBar, startRacing, startWipeout, enterOfficeParty, selectOfficeSet, selectGame } = useGame();
   const { micEnabled, speakerEnabled, peerVoiceStates, speakingPeers } = useVoice();
   const [copied, setCopied] = useState(false);
+  const [officeSets, setOfficeSets] = useState([]);
+  const [selectedOfficeSetId, setSelectedOfficeSetId] = useState('');
   const [configModalOpen, setConfigModalOpen] = useState(false);
   const [snakeClassModalOpen, setSnakeClassModalOpen] = useState(false);
   const [survivalModalOpen, setSurvivalModalOpen] = useState(false);
   const [racingModalOpen, setRacingModalOpen] = useState(false);
 
-  // Preload 3D game bundles in background while in Lobby so matches start INSTANTLY!
+  // Preload 3D game bundles & sync Office Party Sets while in Lobby!
   useEffect(() => {
     import('../Survival3D/Survival3DGame').catch(() => {});
     import('../Wipeout/WipeoutGame').catch(() => {});
-  }, []);
+    syncAndFetchOfficeSets().then(list => {
+      setOfficeSets(list);
+      if (list.length > 0) {
+        setSelectedOfficeSetId(prev => prev || room?.officeParty?.selectedSetId || list[0].id);
+      }
+    });
+  }, [room?.officeParty?.selectedSetId]);
 
   if (!room) return null;
 
@@ -152,7 +161,9 @@ export default function Lobby() {
             <span className="text-xs text-slate-400">
               Seçili Oyun:{' '}
               <strong className="text-slate-700 uppercase">
-                {room.selectedGame === 'survival3d'
+                {room.selectedGame === 'office_party'
+                  ? '🎄 OFİS YILBAŞI ÖZEL'
+                  : room.selectedGame === 'survival3d'
                   ? 'Survival 3D'
                   : room.selectedGame === 'survival'
                   ? 'Survival 2D'
@@ -162,12 +173,88 @@ export default function Lobby() {
                   ? "Liar's Bar"
                   : room.selectedGame === 'racing'
                   ? 'Yarış & Drift'
+                  : room.selectedGame === 'wipeout'
+                  ? 'Wipeout 3D'
                   : 'Wordle'}
               </strong>
             </span>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            {/* #1 FEATURED CARD: OFİS YILBAŞI ÖZEL */}
+            <div
+              className={`sm:col-span-2 rounded-2xl p-5 border-2 transition-all bg-gradient-to-br from-[#12192e] via-[#18223d] to-[#0f172a] text-white ${
+                room.selectedGame === 'office_party'
+                  ? 'border-amber-400 shadow-xl shadow-amber-500/15'
+                  : 'border-amber-400/40 hover:border-amber-400/80'
+              }`}
+            >
+              <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 mb-3">
+                <div className="flex items-start gap-3">
+                  <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-amber-400 via-yellow-300 to-rose-400 flex items-center justify-center text-2xl shadow-lg shrink-0">
+                    🎄
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h3 className="font-heading font-black text-lg text-amber-300 tracking-wide">
+                        OFİS YILBAŞI ÖZEL
+                      </h3>
+                      <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-amber-400/20 border border-amber-400/50 text-amber-200">
+                        4 MİNİ OYUN • KALICI SKOR
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-300 mt-0.5">
+                      💬 Ben Kimim • 🎭 Resimli Silüet • 🟩 Wordlairon (1-3-5-10) • 🏆 Ofisin Enleri — 50 kişiye kadar %100 mobil uyumlu!
+                    </p>
+                  </div>
+                </div>
+                {onOpenAdminPanel && (
+                  <button
+                    type="button"
+                    onClick={onOpenAdminPanel}
+                    className="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-amber-200 text-xs font-bold shrink-0 cursor-pointer transition"
+                  >
+                    ⚙️ Soruları / Setleri Düzenle
+                  </button>
+                )}
+              </div>
+
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+                <div className="flex-1">
+                  <select
+                    disabled={!isHost}
+                    value={selectedOfficeSetId || room.officeParty?.selectedSetId || ''}
+                    onChange={(e) => {
+                      setSelectedOfficeSetId(e.target.value);
+                      if (isHost) selectOfficeSet(e.target.value);
+                    }}
+                    className="w-full bg-slate-950/90 border border-amber-400/40 rounded-xl px-3 py-2.5 text-xs font-bold text-white focus:border-amber-400 focus:outline-none disabled:opacity-75"
+                  >
+                    {officeSets.map(s => (
+                      <option key={s.id} value={s.id}>
+                        📦 {s.name} ({s.whoAmI?.length || 0} Söz • {s.whoAmIPhoto?.length || 0} Foto • {s.wordlaironWords?.length || 0} Kelime • {s.officeAwards?.topics?.length || 0} Enler)
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {isHost ? (
+                  <button
+                    type="button"
+                    onClick={() => enterOfficeParty(selectedOfficeSetId || officeSets[0]?.id)}
+                    className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-300 to-emerald-400 hover:brightness-105 text-slate-950 font-heading font-black text-xs sm:text-sm tracking-wide shadow-lg active:scale-95 transition flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
+                  >
+                    <Play className="w-4 h-4 fill-current" />
+                    <span>🎄 Yılbaşı Panosunu Başlat</span>
+                  </button>
+                ) : (
+                  <div className="px-4 py-2.5 rounded-xl bg-white/10 text-amber-200 text-xs font-bold text-center">
+                    👑 Oda sahibi başlatınca tüm oda geçer
+                  </div>
+                )}
+              </div>
+            </div>
+
             {/* Card 1: Wordle */}
             <div
               className={`bg-white rounded-2xl p-5 border-2 transition-all flex flex-col justify-between ${

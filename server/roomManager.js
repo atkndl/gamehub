@@ -7,6 +7,19 @@ import { SurvivalSession, DEFAULT_SURVIVAL_FEATURES, SURVIVAL_HATS, normalizeBot
 import { LiarsBarSession } from './liarsBarLogic.js';
 import { RacingSession, RACING_CARS } from './racingLogic.js';
 import { WipeoutSession } from './wipeoutLogic.js';
+import { getOfficeSet, listOfficeSets } from './officePartyStore.js';
+import {
+  createOfficePartyState,
+  syncOfficePartyPlayers,
+  startOfficeMiniGame,
+  handleTriviaAnswer,
+  handleWordlaironGuess,
+  handleAwardVote,
+  advanceOfficePhase,
+  returnOfficeToHub,
+  resetOfficeRoomScores,
+  buildPublicOfficeState
+} from './officePartyLogic.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -155,14 +168,16 @@ export function createRoom(socketId, playerName, avatar) {
     snakeClass: 'speed'
   };
 
+  const defaultOfficeSet = listOfficeSets(false)[0];
   const room = {
     code: roomCode,
     hostId: socketId,
     createdAt: Date.now(),
-    selectedGame: 'wordle',
+    selectedGame: 'office_party',
     gameState: 'lobby', // 'lobby' | 'playing' | 'round_summary' | 'game_over'
     players: [hostPlayer],
     chat: [],
+    officeParty: createOfficePartyState([hostPlayer], defaultOfficeSet?.id || 'starter-yilbasi-2026'),
     wordleConfig: {
       wordCount: 5,
       mode: 'speed', // 'speed' | 'score'
@@ -214,12 +229,13 @@ export function joinRoom(socketId, roomCode, playerName, avatar) {
     return { error: 'Oda bulunamadı! Lütfen kodu kontrol edin.' };
   }
 
-  if (room.gameState !== 'lobby') {
+  if (room.gameState !== 'lobby' && room.selectedGame !== 'office_party') {
     return { error: 'Bu odada şu anda bir oyun oynanıyor. Lütfen tur bitimini bekleyin veya yeni oda kurun.' };
   }
 
-  if (room.players.length >= 12) {
-    return { error: 'Oda dolu (Maksimum 12 oyuncu)!' };
+  const maxLimit = room.selectedGame === 'office_party' ? 50 : 12;
+  if (room.players.length >= maxLimit) {
+    return { error: `Oda dolu (Maksimum ${maxLimit} oyuncu)!` };
   }
 
   // Check if player already in room
@@ -240,6 +256,10 @@ export function joinRoom(socketId, roomCode, playerName, avatar) {
     existing.connected = true;
     existing.name = playerName || existing.name;
     existing.avatar = avatar || existing.avatar;
+  }
+
+  if (room.officeParty) {
+    syncOfficePartyPlayers(room.officeParty, room.players);
   }
 
   socketToRoom.set(socketId, cleanCode);
@@ -282,9 +302,9 @@ export function getActiveRoomsList() {
       hostName: r.players[0]?.name || 'Oda Sahibi',
       hostAvatar: r.players[0]?.avatar || '👑',
       playerCount: connectedPlayers.length,
-      maxPlayers: 12,
+      maxPlayers: r.selectedGame === 'office_party' ? 50 : 12,
       selectedGame: r.selectedGame || 'wordle',
-      gameState: r.gameState, // 'lobby' | 'playing'
+      gameState: r.selectedGame === 'office_party' ? 'lobby' : r.gameState, // Office Party allows late join anytime!
       createdAt: r.createdAt
     });
   }
@@ -907,7 +927,7 @@ export function selectGame(socketId, gameId) {
   const room = getRoomBySocket(socketId);
   if (!room || room.hostId !== socketId) return null;
   if (room.gameState !== 'lobby') return null;
-  if (!['wordle', 'snake', 'survival', 'survival3d', 'liars_bar', 'racing', 'wipeout'].includes(gameId)) return null;
+  if (!['office_party', 'wordle', 'snake', 'survival', 'survival3d', 'liars_bar', 'racing', 'wipeout'].includes(gameId)) return null;
 
   room.selectedGame = gameId;
   return room;
@@ -1206,5 +1226,112 @@ export function handleWipeoutInput(socketId, data) {
   if (!room || room.gameState !== 'playing' || !room.wipeoutSession) return;
   room.wipeoutSession.handlePlayerInput(socketId, data);
 }
+
+// ==================== OFİS YILBAŞI ÖZEL (PERSISTENT PARTY HUB & 4 MINI-GAMES) ====================
+
+export function enterOfficePartyHub(socketId, selectedSetId = null) {
+  const check = verifyHost(socketId);
+  if (check.error) return check;
+  const room = check.room;
+  room.selectedGame = 'office_party';
+  room.gameState = 'playing';
+
+  if (!room.officeParty) {
+    room.officeParty = createOfficePartyState(room.players, selectedSetId || 'starter-yilbasi-2026');
+  } else {
+    syncOfficePartyPlayers(room.officeParty, room.players);
+  }
+
+  const setObj = getOfficeSet(selectedSetId || room.officeParty.selectedSetId);
+  room.officeParty.selectedSetId = setObj.id;
+  room.officeParty.selectedSetName = setObj.name;
+  return { room };
+}
+
+export function selectOfficePartySet(socketId, setId) {
+  const check = verifyHost(socketId);
+  if (check.error) return check;
+  const room = check.room;
+  if (!room.officeParty) {
+    room.officeParty = createOfficePartyState(room.players, setId);
+  }
+  const setObj = getOfficeSet(setId);
+  room.officeParty.selectedSetId = setObj.id;
+  room.officeParty.selectedSetName = setObj.name;
+  return { room, setObj };
+}
+
+export function launchOfficeMiniGame(socketId, miniGame, options = {}) {
+  const check = verifyHost(socketId);
+  if (check.error) return check;
+  const room = check.room;
+  if (!room.officeParty) {
+    room.officeParty = createOfficePartyState(room.players, options.setId);
+  }
+  const setObj = getOfficeSet(options.setId || room.officeParty.selectedSetId);
+  const res = startOfficeMiniGame(room.officeParty, room.players, miniGame, options, setObj);
+  if (res.error) return res;
+  room.selectedGame = 'office_party';
+  room.gameState = 'playing';
+  return { room };
+}
+
+export function submitOfficeTriviaAnswer(socketId, optionIndex) {
+  const room = getRoomBySocket(socketId);
+  if (!room || !room.officeParty) return { error: 'Oda bulunamadı.' };
+  const res = handleTriviaAnswer(room.officeParty, room.players, socketId, optionIndex);
+  if (res.error) return res;
+  return { room, ...res };
+}
+
+export function submitOfficeWordlaironGuess(socketId, guess) {
+  const room = getRoomBySocket(socketId);
+  if (!room || !room.officeParty) return { error: 'Oda bulunamadı.' };
+  const res = handleWordlaironGuess(room.officeParty, room.players, socketId, guess);
+  if (res.error) return res;
+  return { room, ...res };
+}
+
+export function submitOfficeAwardVote(socketId, candidateName) {
+  const room = getRoomBySocket(socketId);
+  if (!room || !room.officeParty) return { error: 'Oda bulunamadı.' };
+  const res = handleAwardVote(room.officeParty, room.players, socketId, candidateName);
+  if (res.error) return res;
+  return { room, ...res };
+}
+
+export function advanceOfficePartyPhase(socketId) {
+  const check = verifyHost(socketId);
+  if (check.error) return check;
+  const room = check.room;
+  if (!room.officeParty) return { error: 'Parti oturumu yok.' };
+  const res = advanceOfficePhase(room.officeParty, room.players);
+  if (res.error) return res;
+  return { room };
+}
+
+export function backOfficePartyToHub(socketId) {
+  const check = verifyHost(socketId);
+  if (check.error) return check;
+  const room = check.room;
+  if (!room.officeParty) return { error: 'Parti oturumu yok.' };
+  returnOfficeToHub(room.officeParty);
+  return { room };
+}
+
+export function clearOfficePartyScores(socketId) {
+  const check = verifyHost(socketId);
+  if (check.error) return check;
+  const room = check.room;
+  if (!room.officeParty) return { error: 'Parti oturumu yok.' };
+  resetOfficeRoomScores(room.officeParty, room.players);
+  return { room };
+}
+
+export function getPublicOfficePartyStateForPlayer(room, playerId) {
+  if (!room || !room.officeParty) return null;
+  return buildPublicOfficeState(room.officeParty, room.players, playerId);
+}
+
 
 

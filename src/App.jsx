@@ -1,4 +1,4 @@
-import React, { useEffect, Suspense, lazy } from 'react';
+import React, { useEffect, useState, Suspense, lazy } from 'react';
 import { GameProvider, useGame } from './context/GameContext';
 import { VoiceProvider } from './context/VoiceContext';
 import Navbar from './components/Navbar';
@@ -9,6 +9,8 @@ import SnakeGame from './components/Snake/SnakeGame';
 import SurvivalGame from './components/Survival/SurvivalGame';
 import LiarsBarGame from './components/LiarsBar/LiarsBarGame';
 import RacingGame from './components/Racing/RacingGame';
+import OfficePartyGame from './components/OfficeParty/OfficePartyGame';
+import OfficeAdminPanel from './components/OfficeParty/OfficeAdminPanel';
 
 const Survival3DGame = lazy(() => import('./components/Survival3D/Survival3DGame'));
 const WipeoutGame = lazy(() => import('./components/Wipeout/WipeoutGame'));
@@ -22,8 +24,43 @@ try {
   }
 } catch (e) {}
 
+function isAdminPanelUrl() {
+  try {
+    const p = window.location.pathname.toLowerCase();
+    const params = new URLSearchParams(window.location.search);
+    return p.startsWith('/yilbasi-panel') || p.startsWith('/ofis-panel') || params.get('panel') === 'yilbasi';
+  } catch {
+    return false;
+  }
+}
+
 function GameHubApp() {
   const { room, toastMessage } = useGame();
+  const [showAdminPanel, setShowAdminPanel] = useState(() => isAdminPanelUrl());
+
+  useEffect(() => {
+    const onPopState = () => setShowAdminPanel(isAdminPanelUrl());
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  const openAdminPanel = () => {
+    setShowAdminPanel(true);
+    try {
+      if (!window.location.pathname.startsWith('/yilbasi-panel')) {
+        window.history.pushState({}, '', '/yilbasi-panel');
+      }
+    } catch {}
+  };
+
+  const closeAdminPanel = () => {
+    setShowAdminPanel(false);
+    try {
+      if (window.location.pathname.startsWith('/yilbasi-panel') || window.location.pathname.startsWith('/ofis-panel')) {
+        window.history.pushState({}, '', '/');
+      }
+    } catch {}
+  };
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -33,7 +70,11 @@ function GameHubApp() {
     }
   }, [room]);
 
-  const isImmersiveGame = (room?.selectedGame === 'survival' || room?.selectedGame === 'survival3d' || room?.selectedGame === 'liars_bar' || room?.selectedGame === 'racing' || room?.selectedGame === 'wipeout') && room?.gameState !== 'lobby';
+  if (showAdminPanel) {
+    return <OfficeAdminPanel onBack={closeAdminPanel} />;
+  }
+
+  const isImmersiveGame = (room?.selectedGame === 'office_party' || room?.selectedGame === 'survival' || room?.selectedGame === 'survival3d' || room?.selectedGame === 'liars_bar' || room?.selectedGame === 'racing' || room?.selectedGame === 'wipeout') && room?.gameState !== 'lobby';
 
   return (
     <div className={`min-h-screen flex flex-col ${isImmersiveGame ? 'bg-slate-950 overflow-hidden' : 'bg-slate-50 text-slate-800'}`}>
@@ -44,15 +85,17 @@ function GameHubApp() {
         </div>
       )}
 
-      {/* Top Navbar - Hidden during active Survival, Liar's Bar & Racing match */}
+      {/* Top Navbar - Hidden during active Survival, Liar's Bar, Racing & Office Party match */}
       {!isImmersiveGame && <Navbar />}
 
       {/* Main Content Router */}
-      <main className={`flex-1 flex flex-col ${isImmersiveGame ? 'h-screen w-screen overflow-hidden' : ''}`}>
+      <main className={`flex-1 flex flex-col ${isImmersiveGame ? 'h-[100dvh] w-screen overflow-hidden' : ''}`}>
         {!room ? (
-          <Home />
+          <Home onOpenAdminPanel={openAdminPanel} />
         ) : room.gameState === 'lobby' ? (
-          <Lobby />
+          <Lobby onOpenAdminPanel={openAdminPanel} />
+        ) : room.selectedGame === 'office_party' ? (
+          <OfficePartyGame onOpenAdminPanel={openAdminPanel} />
         ) : room.selectedGame === 'racing' ? (
           <RacingGame />
         ) : room.selectedGame === 'liars_bar' ? (

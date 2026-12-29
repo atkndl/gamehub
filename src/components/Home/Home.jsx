@@ -17,6 +17,15 @@ import {
 } from 'lucide-react';
 
 const GAME_INFO = {
+  office_party: {
+    title: 'OFİS YILBAŞI ÖZEL',
+    badge: 'ÖZEL 🎄',
+    badgeColor: 'bg-amber-100 text-amber-900 border-amber-300',
+    icon: '🎄',
+    desc: 'Ben Kimim, Resimli Silüet, Wordlairon ve Ofisin Enleri — 4 parti oyunu tek odada!',
+    gradient: 'from-amber-50 via-rose-50/40 to-white',
+    border: 'border-amber-300 hover:border-amber-500'
+  },
   wipeout: {
     title: 'Wipeout 3D',
     badge: 'YENİ 🎢',
@@ -92,7 +101,7 @@ function getInitialInviteCode() {
   }
 }
 
-export default function Home() {
+export default function Home({ onOpenAdminPanel }) {
   const { createRoom, joinRoom, error, setError } = useGame();
   const inviteCode = getInitialInviteCode();
 
@@ -501,8 +510,39 @@ export default function Home() {
               </div>
             )}
 
+            {/* Featured #1 Banner: OFİS YILBAŞI ÖZEL + Direct No-Login Admin Panel Link */}
+            <div className="p-4 rounded-3xl bg-gradient-to-r from-[#131b32] via-[#1b2542] to-[#12192e] border-2 border-amber-400/60 shadow-lg text-white flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-start gap-3">
+                <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-amber-400 via-yellow-300 to-rose-400 flex items-center justify-center text-2xl shadow-md shrink-0">
+                  🎄
+                </div>
+                <div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="font-heading font-black text-base sm:text-lg text-amber-300 tracking-wide">
+                      OFİS YILBAŞI ÖZEL
+                    </span>
+                    <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-300">
+                      %100 MOBİL UYUMLU
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-300 mt-0.5 leading-snug">
+                    Ben Kimim • Resimli Silüet • Wordlairon (1-3-5-10) • Ofisin Enleri — Kalıcı Oda Skorları!
+                  </p>
+                </div>
+              </div>
+              {onOpenAdminPanel && (
+                <button
+                  type="button"
+                  onClick={onOpenAdminPanel}
+                  className="px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-heading font-black text-xs shrink-0 shadow-md transition active:scale-95 cursor-pointer"
+                >
+                  ⚙️ Soru & Set Paneli
+                </button>
+              )}
+            </div>
+
             {/* Game Showcase Cards */}
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 mt-2">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mt-1">
               {Object.entries(GAME_INFO).map(([key, info]) => (
                 <div
                   key={key}

@@ -51,9 +51,25 @@ import {
   launchWipeoutRace,
   returnWipeoutToSetup,
   handleWipeoutInput,
+  enterOfficePartyHub,
+  selectOfficePartySet,
+  launchOfficeMiniGame,
+  submitOfficeTriviaAnswer,
+  submitOfficeWordlaironGuess,
+  submitOfficeAwardVote,
+  advanceOfficePartyPhase,
+  backOfficePartyToHub,
+  clearOfficePartyScores,
+  getPublicOfficePartyStateForPlayer,
   getActiveRoomsList,
   touchRoomActivity
 } from './roomManager.js';
+import {
+  listOfficeSets,
+  getOfficeSet,
+  upsertOfficeSet,
+  deleteOfficeSet
+} from './officePartyStore.js';
 import { SNAKE_CLASSES } from './snakeLogic.js';
 import { WEAPONS, SCOPES, ARMORS, HELMETS } from './survivalLogic.js';
 import { RACING_CARS } from './racingLogic.js';
@@ -70,7 +86,7 @@ const app = express();
 const server = http.createServer(app);
 
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: '25mb' }));
 
 const io = new Server(server, {
   cors: {
@@ -100,6 +116,44 @@ app.get('/api/tdk/:word', async (req, res) => {
   try {
     const details = await getWordDetails(req.params.word);
     res.json({ success: true, data: details });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// ==================== OFİS YILBAŞI ÖZEL — PERSISTENT GAME SET REST API ====================
+app.get('/api/office-party/sets', (req, res) => {
+  const includeFull = req.query.full === '1' || req.query.full === 'true';
+  res.json({ success: true, sets: listOfficeSets(includeFull) });
+});
+
+app.get('/api/office-party/sets/:id', (req, res) => {
+  const setObj = getOfficeSet(req.params.id);
+  res.json({ success: true, set: setObj });
+});
+
+app.post('/api/office-party/sets', async (req, res) => {
+  try {
+    const saved = await upsertOfficeSet(req.body || {});
+    res.json({ success: true, set: saved });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.put('/api/office-party/sets/:id', async (req, res) => {
+  try {
+    const saved = await upsertOfficeSet({ ...(req.body || {}), id: req.params.id });
+    res.json({ success: true, set: saved });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.delete('/api/office-party/sets/:id', async (req, res) => {
+  try {
+    const ok = await deleteOfficeSet(req.params.id);
+    res.json({ success: ok });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }
@@ -371,6 +425,12 @@ io.on('connection', (socket) => {
       console.log(`[Room Created] Code: ${room.code} by ${playerName}`);
       if (typeof callback === 'function') callback({ success: true, room });
       io.to(room.code).emit('room_updated', room);
+      if (room.officeParty) {
+        room.players.forEach(p => {
+          const payload = getPublicOfficePartyStateForPlayer(room, p.id);
+          if (payload) io.to(p.id).emit('office_party_state', payload);
+        });
+      }
       io.emit('rooms_list_updated', getActiveRoomsList());
     } catch (err) {
       console.error('Error creating room:', err);
@@ -392,6 +452,12 @@ io.on('connection', (socket) => {
       console.log(`[Room Joined] Code: ${room.code} by ${playerName}`);
       if (typeof callback === 'function') callback({ success: true, room });
       io.to(room.code).emit('room_updated', room);
+      if (room.officeParty) {
+        room.players.forEach(p => {
+          const payload = getPublicOfficePartyStateForPlayer(room, p.id);
+          if (payload) io.to(p.id).emit('office_party_state', payload);
+        });
+      }
       io.emit('rooms_list_updated', getActiveRoomsList());
     } catch (err) {
       console.error('Error joining room:', err);
@@ -1199,6 +1265,136 @@ io.on('connection', (socket) => {
     if (!room || !targetId || !candidate) return;
     if (!room.players.some(p => p.id === targetId)) return;
     io.to(targetId).emit('voice_ice_candidate', { fromId: socket.id, candidate });
+  });
+
+  // ==================== OFİS YILBAŞI ÖZEL SOCKET EVENTS ====================
+  const broadcastOfficeState = (room) => {
+    if (!room || !room.officeParty) return;
+    room.players.forEach(p => {
+      const payload = getPublicOfficePartyStateForPlayer(room, p.id);
+      if (payload) {
+        io.to(p.id).emit('office_party_state', payload);
+      }
+    });
+  };
+
+  const clearOfficeRoundTimer = (roomCode) => {
+    const key = `office_${roomCode}`;
+    if (activeTimers.has(key)) {
+      clearTimeout(activeTimers.get(key));
+      activeTimers.delete(key);
+    }
+  };
+
+  const scheduleOfficeQuestionTimer = (room) => {
+    clearOfficeRoundTimer(room.code);
+    const s = room?.officeParty?.session;
+    if (!s || (s.type !== 'who_am_i' && s.type !== 'who_am_i_photo') || s.phase !== 'question') return;
+    const key = `office_${room.code}`;
+    const qIdxSnapshot = s.qIndex;
+    const timer = setTimeout(() => {
+      activeTimers.delete(key);
+      const curRoom = getRoom(room.code);
+      const curS = curRoom?.officeParty?.session;
+      if (!curS || curS.phase !== 'question' || curS.qIndex !== qIdxSnapshot) return;
+      curS.phase = 'reveal';
+      broadcastOfficeState(curRoom);
+    }, (s.durationMs || 20000) + 250);
+    activeTimers.set(key, timer);
+  };
+
+  socket.on('office_enter_hub', ({ setId } = {}, callback) => {
+    const res = enterOfficePartyHub(socket.id, setId);
+    if (res.error) return callback?.({ success: false, error: res.error });
+    touchRoomActivity(res.room.code);
+    io.to(res.room.code).emit('room_updated', res.room);
+    broadcastOfficeState(res.room);
+    io.emit('rooms_list_updated', getActiveRoomsList());
+    callback?.({ success: true });
+  });
+
+  socket.on('office_select_set', ({ setId } = {}, callback) => {
+    const res = selectOfficePartySet(socket.id, setId);
+    if (res.error) return callback?.({ success: false, error: res.error });
+    touchRoomActivity(res.room.code);
+    io.to(res.room.code).emit('room_updated', res.room);
+    broadcastOfficeState(res.room);
+    callback?.({ success: true });
+  });
+
+  socket.on('office_start_minigame', ({ miniGame, options } = {}, callback) => {
+    const res = launchOfficeMiniGame(socket.id, miniGame, options || {});
+    if (res.error) return callback?.({ success: false, error: res.error });
+    touchRoomActivity(res.room.code);
+    io.to(res.room.code).emit('room_updated', res.room);
+    broadcastOfficeState(res.room);
+    scheduleOfficeQuestionTimer(res.room);
+    callback?.({ success: true });
+  });
+
+  socket.on('office_submit_answer', ({ optionIndex } = {}, callback) => {
+    const res = submitOfficeTriviaAnswer(socket.id, optionIndex);
+    if (res.error) return callback?.({ success: false, error: res.error });
+    touchRoomActivity(res.room.code);
+    if (res.autoRevealed) clearOfficeRoundTimer(res.room.code);
+    broadcastOfficeState(res.room);
+    callback?.({ success: true });
+  });
+
+  socket.on('office_wordlairon_guess', ({ guess } = {}, callback) => {
+    const res = submitOfficeWordlaironGuess(socket.id, guess);
+    if (res.error) return callback?.({ success: false, error: res.error });
+    touchRoomActivity(res.room.code);
+    broadcastOfficeState(res.room);
+    callback?.({
+      success: true,
+      solved: res.solved,
+      failed: res.failed,
+      earned: res.earned,
+      revealedTarget: res.revealedTarget
+    });
+  });
+
+  socket.on('office_submit_vote', ({ candidateName } = {}, callback) => {
+    const res = submitOfficeAwardVote(socket.id, candidateName);
+    if (res.error) return callback?.({ success: false, error: res.error });
+    touchRoomActivity(res.room.code);
+    broadcastOfficeState(res.room);
+    callback?.({ success: true });
+  });
+
+  socket.on('office_advance_phase', (_, callback) => {
+    const res = advanceOfficePartyPhase(socket.id);
+    if (res.error) return callback?.({ success: false, error: res.error });
+    touchRoomActivity(res.room.code);
+    clearOfficeRoundTimer(res.room.code);
+    broadcastOfficeState(res.room);
+    scheduleOfficeQuestionTimer(res.room);
+    callback?.({ success: true });
+  });
+
+  socket.on('office_back_to_hub', (_, callback) => {
+    const res = backOfficePartyToHub(socket.id);
+    if (res.error) return callback?.({ success: false, error: res.error });
+    touchRoomActivity(res.room.code);
+    clearOfficeRoundTimer(res.room.code);
+    broadcastOfficeState(res.room);
+    callback?.({ success: true });
+  });
+
+  socket.on('office_reset_scores', (_, callback) => {
+    const res = clearOfficePartyScores(socket.id);
+    if (res.error) return callback?.({ success: false, error: res.error });
+    touchRoomActivity(res.room.code);
+    broadcastOfficeState(res.room);
+    callback?.({ success: true });
+  });
+
+  socket.on('office_request_sync', () => {
+    const room = getRoomBySocket(socket.id);
+    if (!room || !room.officeParty) return;
+    const payload = getPublicOfficePartyStateForPlayer(room, socket.id);
+    if (payload) socket.emit('office_party_state', payload);
   });
 
   // Leave Room
